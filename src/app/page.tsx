@@ -9,6 +9,7 @@ import {
   FaGem,
   FaMapMarkerAlt,
   FaArrowRight,
+  FaUserShield,
 } from "react-icons/fa";
 import { whatsappLink } from "@/config/business";
 // import LocationPage from "./location/page";
@@ -57,18 +58,28 @@ export default function HomePage() {
               beyond.
             </p>
             <div className="mt-8 flex flex-wrap gap-4">
-              <a
-                className="btn-primary"
-                href={whatsappLink(
-                  "Hello, I would like to enquire about your building materials.",
-                )}
-              >
-                Explore &amp; Enquire <FaArrowRight />
-              </a>
-              <Link className="btn-outline" href="/location">
-                <FaMapMarkerAlt /> Our Location
-              </Link>
-            </div>
+  <a
+    className="btn-primary"
+    href={whatsappLink(
+      "Hello, I would like to enquire about your building materials.",
+    )}
+  >
+    Explore &amp; Enquire <FaArrowRight />
+  </a>
+
+  <Link className="btn-outline" href="/location">
+    <FaMapMarkerAlt />
+    Our Location
+  </Link>
+
+  <Link
+    href="/staff/login"
+    className="inline-flex items-center gap-2 rounded-xl border border-orange-300/40 bg-white/10 px-5 py-3 font-semibold text-white transition hover:border-orange-300 hover:bg-orange-500/20"
+  >
+    <FaUserShield />
+    Staff Sign In
+  </Link>
+</div>
           </div>
         </section>
         <section className="container relative -mt-8">

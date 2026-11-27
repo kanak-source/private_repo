@@ -111,7 +111,7 @@
     "purchase_amount": 25000,
     "whatsapp_consent": true,
     "created_at": "2026-11-26T20:37:50.677Z",
-    "updated_at": "2026-11-26T20:39:32.952Z",
+    "updated_at": "2026-11-27T19:30:07.174Z",
     "amount_status": "verified",
     "seller_status": "verified",
     "bill_status": "sent",
@@ -133,5 +133,20 @@
     "bill_generated_at": "2026-11-26T20:39:17.405Z",
     "bill_file_name": "KBM-20261127-Z93FSU.pdf",
     "bill_sent_at": "2026-11-26T20:39:32.535Z"
+  },
+  {
+    "id": "local-reg-1795807834607-bik2e0",
+    "name": "kunal bansal",
+    "phone": "6376989226",
+    "customer_type": "regular",
+    "purchase_amount": 500,
+    "whatsapp_consent": true,
+    "created_at": "2026-11-27T19:30:34.607Z",
+    "updated_at": "2026-11-27T19:30:34.607Z",
+    "amount_status": "pending",
+    "seller_status": "pending",
+    "bill_status": "not_generated",
+    "coupon_status": "pending",
+    "seller_notification_status": "unread"
   }
 ]
