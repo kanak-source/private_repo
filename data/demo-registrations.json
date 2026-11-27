@@ -1,0 +1,137 @@
+[
+  {
+    "id": "demo-reg-001",
+    "name": "Demo Customer One",
+    "phone": "9000000001",
+    "customer_type": "regular",
+    "purchase_amount": 12500,
+    "whatsapp_consent": true,
+    "created_at": "2026-11-26T19:31:55.789Z",
+    "seller_status": "verified",
+    "amount_status": "verified",
+    "bill_status": "sent",
+    "coupon_status": "no_reward",
+    "seller_notification_status": "read",
+    "updated_at": "2026-11-26T20:34:46.023Z",
+    "verified_items": [
+      {
+        "id": "1",
+        "product_name": "cement",
+        "quantity": 5,
+        "unit_price": 2500,
+        "line_total": 12500
+      }
+    ],
+    "verified_purchase_amount": 12500,
+    "confirmed_coupon_value": 0,
+    "verified_at": "2026-11-26T19:37:26.423Z",
+    "bill_number": "KBM-20261127-REG001",
+    "bill_generated_at": "2026-11-26T19:53:23.967Z",
+    "bill_file_name": "KBM-20261127-REG001.pdf",
+    "bill_sent_at": "2026-11-26T20:00:26.133Z"
+  },
+  {
+    "id": "demo-reg-002",
+    "name": "Demo Customer Two",
+    "phone": "9000000002",
+    "customer_type": "first_time",
+    "purchase_amount": 4250,
+    "whatsapp_consent": false,
+    "created_at": "2026-11-26T17:36:55.789Z",
+    "seller_status": "verified",
+    "amount_status": "verified",
+    "bill_status": "not_generated",
+    "coupon_status": "approved",
+    "seller_notification_status": "read",
+    "updated_at": "2026-11-26T20:34:50.312Z",
+    "verified_items": [
+      {
+        "id": "1",
+        "product_name": "cement",
+        "quantity": 1,
+        "unit_price": 4250,
+        "line_total": 4250
+      }
+    ],
+    "verified_purchase_amount": 4250,
+    "confirmed_coupon_value": 100,
+    "verified_at": "2026-11-26T19:38:50.878Z"
+  },
+  {
+    "id": "demo-reg-003",
+    "name": "Demo Customer Three",
+    "phone": "9000000003",
+    "customer_type": "contractor",
+    "purchase_amount": 52000,
+    "whatsapp_consent": true,
+    "created_at": "2026-11-25T19:36:55.789Z",
+    "seller_status": "pending",
+    "amount_status": "pending",
+    "bill_status": "not_generated",
+    "coupon_status": "pending",
+    "seller_notification_status": "read",
+    "updated_at": "2026-11-26T20:34:51.525Z"
+  },
+  {
+    "id": "local-reg-1795725075735-qv6e8f",
+    "name": "kunal bansal",
+    "phone": "6376989226",
+    "customer_type": "regular",
+    "purchase_amount": 12500,
+    "whatsapp_consent": true,
+    "created_at": "2026-11-26T20:31:15.735Z",
+    "updated_at": "2026-11-26T20:35:22.352Z",
+    "amount_status": "verified",
+    "seller_status": "verified",
+    "bill_status": "sent",
+    "coupon_status": "no_reward",
+    "seller_notification_status": "read",
+    "verified_items": [
+      {
+        "id": "1",
+        "product_name": "cement",
+        "quantity": 1,
+        "unit_price": 12500,
+        "line_total": 12500
+      }
+    ],
+    "verified_purchase_amount": 12500,
+    "confirmed_coupon_value": 0,
+    "verified_at": "2026-11-26T20:33:15.002Z",
+    "bill_number": "KBM-20261127-QV6E8F",
+    "bill_generated_at": "2026-11-26T20:33:18.299Z",
+    "bill_file_name": "KBM-20261127-QV6E8F.pdf",
+    "bill_sent_at": "2026-11-26T20:33:27.931Z"
+  },
+  {
+    "id": "local-reg-1795725470678-z93fsu",
+    "name": "kunal bansal",
+    "phone": "6376989226",
+    "customer_type": "regular",
+    "purchase_amount": 25000,
+    "whatsapp_consent": true,
+    "created_at": "2026-11-26T20:37:50.677Z",
+    "updated_at": "2026-11-26T20:39:32.952Z",
+    "amount_status": "verified",
+    "seller_status": "verified",
+    "bill_status": "sent",
+    "coupon_status": "approved",
+    "seller_notification_status": "read",
+    "verified_items": [
+      {
+        "id": "1",
+        "product_name": "cement",
+        "quantity": 1,
+        "unit_price": 25000,
+        "line_total": 25000
+      }
+    ],
+    "verified_purchase_amount": 25000,
+    "confirmed_coupon_value": 1000,
+    "verified_at": "2026-11-26T20:39:12.520Z",
+    "bill_number": "KBM-20261127-Z93FSU",
+    "bill_generated_at": "2026-11-26T20:39:17.405Z",
+    "bill_file_name": "KBM-20261127-Z93FSU.pdf",
+    "bill_sent_at": "2026-11-26T20:39:32.535Z"
+  }
+]

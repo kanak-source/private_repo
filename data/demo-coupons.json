@@ -1,0 +1,52 @@
+[
+  {
+    "id": "coupon-001",
+    "name": "KBM Starter Reward",
+    "minAmount": 1,
+    "maxAmountExclusive": 5000,
+    "rewardAmount": 100,
+    "active": true,
+    "createdAt": "2026-11-26T19:32:37.912Z",
+    "updatedAt": "2026-11-26T19:32:37.912Z"
+  },
+  {
+    "id": "coupon-002",
+    "name": "KBM Bronze Reward",
+    "minAmount": 5000,
+    "maxAmountExclusive": 10000,
+    "rewardAmount": 250,
+    "active": true,
+    "createdAt": "2026-11-26T19:32:37.912Z",
+    "updatedAt": "2026-11-26T19:32:37.912Z"
+  },
+  {
+    "id": "coupon-003",
+    "name": "KBM Silver Reward",
+    "minAmount": 10000,
+    "maxAmountExclusive": 25000,
+    "rewardAmount": 750,
+    "active": false,
+    "createdAt": "2026-11-26T19:32:37.912Z",
+    "updatedAt": "2026-11-26T19:33:50.960Z"
+  },
+  {
+    "id": "coupon-004",
+    "name": "KBM Gold Reward",
+    "minAmount": 25000,
+    "maxAmountExclusive": 50000,
+    "rewardAmount": 900,
+    "active": true,
+    "createdAt": "2026-11-26T19:32:37.912Z",
+    "updatedAt": "2026-11-26T20:40:30.895Z"
+  },
+  {
+    "id": "coupon-005",
+    "name": "KBM Premium Reward",
+    "minAmount": 50000,
+    "maxAmountExclusive": null,
+    "rewardAmount": 2000,
+    "active": true,
+    "createdAt": "2026-11-26T19:32:37.912Z",
+    "updatedAt": "2026-11-26T19:32:37.912Z"
+  }
+]
