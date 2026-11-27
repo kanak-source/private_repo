@@ -8,6 +8,13 @@ const demoSellerPassword = "KBM@Demo2026";
 const demoSessionLifetimeSeconds = 8 * 60 * 60;
 const demoSessionPrefix = "kbm-demo-v1";
 
+function isDemoModeEnabled() {
+  return (
+    process.env.NODE_ENV === "development" ||
+    process.env.KBM_DEMO_MODE === "true"
+  );
+}
+
 type DemoSessionPayload = {
   email: string;
   role: "seller";
@@ -36,9 +43,9 @@ export function isDemoSellerCredentials(email: unknown, password: unknown) {
 }
 
 export function createDevelopmentDemoSession() {
-  if (process.env.NODE_ENV !== "development") {
-    throw new Error("Local demo sessions are only available in development.");
-  }
+  if (!isDemoModeEnabled()) {
+  throw new Error("Demo seller sessions are disabled.");
+}
 
   const now = Math.floor(Date.now() / 1000);
   const payload: DemoSessionPayload = {
@@ -60,7 +67,7 @@ export function createDevelopmentDemoSession() {
 }
 
 export function getDevelopmentDemoStaff(sessionValue: string): AuthorizedStaff | null {
-  if (process.env.NODE_ENV !== "development") return null;
+  if (!isDemoModeEnabled()) return null;
 
   const [prefix, encodedPayload, suppliedSignature, extra] = sessionValue.split(".");
   if (
@@ -114,7 +121,7 @@ export function getDevelopmentDemoStaff(sessionValue: string): AuthorizedStaff |
 
 export function isDevelopmentDemoStaff(staff: AuthorizedStaff) {
   return (
-    process.env.NODE_ENV === "development" &&
+    isDemoModeEnabled() &&
     staff.uid === "local-demo-seller" &&
     staff.email === DEMO_SELLER_EMAIL &&
     staff.role === "seller"

@@ -32,12 +32,15 @@ export async function POST(request: Request) {
       : "";
 
   if (email === DEMO_SELLER_EMAIL) {
-    if (process.env.NODE_ENV !== "development") {
-      return NextResponse.json(
-        { error: "The local demo seller account is only available in development." },
-        { status: 403 },
-      );
-    }
+  if (
+    process.env.NODE_ENV !== "development" &&
+    process.env.KBM_DEMO_MODE !== "true"
+  ) {
+    return NextResponse.json(
+      { error: "The demo seller account is disabled." },
+      { status: 403 },
+    );
+  }
     if (!isDemoSellerCredentials(email, credentials.password)) {
       return NextResponse.json({ error: "Invalid demo seller credentials." }, { status: 401 });
     }
@@ -46,7 +49,7 @@ export async function POST(request: Request) {
     const response = NextResponse.json({ ok: true, role: "seller", demo: true });
     response.cookies.set(STAFF_SESSION_COOKIE, demoSession.value, {
       httpOnly: true,
-      secure: false,
+      secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
       maxAge: demoSession.maxAge,
