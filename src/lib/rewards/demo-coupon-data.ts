@@ -20,11 +20,23 @@ const DATA_FILE = path.join(
   "demo-coupons.json",
 );
 
-function ensureDevelopment() {
-  if (process.env.NODE_ENV !== "development") {
-    throw new Error(
-      "Demo coupon data is only available in development.",
-    );
+type DemoCouponGlobal = typeof globalThis & {
+  __kbmVercelDemoCouponRules?: SellerCouponRule[];
+};
+
+function isVercelDemoMode() {
+  return (
+    process.env.NODE_ENV === "production" &&
+    process.env.KBM_DEMO_MODE === "true"
+  );
+}
+
+function ensureDemoMode() {
+  if (
+    process.env.NODE_ENV !== "development" &&
+    !isVercelDemoMode()
+  ) {
+    throw new Error("KBM demo mode is disabled.");
   }
 }
 
@@ -85,13 +97,36 @@ function getDefaultCouponRules(): SellerCouponRule[] {
   ];
 }
 
-function writeCouponStore(rules: SellerCouponRule[]) {
-  ensureDevelopment();
+function getVercelMemoryStore(): SellerCouponRule[] {
+  const runtime = globalThis as DemoCouponGlobal;
+
+  if (!runtime.__kbmVercelDemoCouponRules) {
+    runtime.__kbmVercelDemoCouponRules =
+      getDefaultCouponRules();
+  }
+
+  return runtime.__kbmVercelDemoCouponRules;
+}
+
+function writeCouponStore(
+  rules: SellerCouponRule[],
+) {
+  ensureDemoMode();
+
+  // On Vercel demo mode, keep data in memory.
+  // Do not attempt persistent filesystem writes.
+  if (isVercelDemoMode()) {
+    const runtime = globalThis as DemoCouponGlobal;
+    runtime.__kbmVercelDemoCouponRules = rules;
+    return;
+  }
 
   const directory = path.dirname(DATA_FILE);
 
   if (!fs.existsSync(directory)) {
-    fs.mkdirSync(directory, { recursive: true });
+    fs.mkdirSync(directory, {
+      recursive: true,
+    });
   }
 
   fs.writeFileSync(
@@ -102,7 +137,11 @@ function writeCouponStore(rules: SellerCouponRule[]) {
 }
 
 function getCouponStore(): SellerCouponRule[] {
-  ensureDevelopment();
+  ensureDemoMode();
+
+  if (isVercelDemoMode()) {
+    return getVercelMemoryStore();
+  }
 
   try {
     if (!fs.existsSync(DATA_FILE)) {
@@ -111,7 +150,9 @@ function getCouponStore(): SellerCouponRule[] {
       return defaults;
     }
 
-    const raw = fs.readFileSync(DATA_FILE, "utf8").trim();
+    const raw = fs
+      .readFileSync(DATA_FILE, "utf8")
+      .trim();
 
     if (!raw) {
       const defaults = getDefaultCouponRules();
@@ -119,9 +160,12 @@ function getCouponStore(): SellerCouponRule[] {
       return defaults;
     }
 
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
 
-    if (!Array.isArray(parsed) || parsed.length === 0) {
+    if (
+      !Array.isArray(parsed) ||
+      parsed.length === 0
+    ) {
       const defaults = getDefaultCouponRules();
       writeCouponStore(defaults);
       return defaults;
@@ -129,7 +173,10 @@ function getCouponStore(): SellerCouponRule[] {
 
     return parsed as SellerCouponRule[];
   } catch (error) {
-    console.error("Could not read demo coupon data:", error);
+    console.error(
+      "Could not read demo coupon data:",
+      error,
+    );
 
     const defaults = getDefaultCouponRules();
     writeCouponStore(defaults);
@@ -141,7 +188,10 @@ function getCouponStore(): SellerCouponRule[] {
 export function getDemoCouponRules() {
   return getCouponStore()
     .slice()
-    .sort((a, b) => a.minAmount - b.minAmount);
+    .sort(
+      (a, b) =>
+        a.minAmount - b.minAmount,
+    );
 }
 
 export function createDemoCouponRule(data: {
@@ -157,7 +207,8 @@ export function createDemoCouponRule(data: {
     id: `coupon-${Date.now()}`,
     name: data.name,
     minAmount: data.minAmount,
-    maxAmountExclusive: data.maxAmountExclusive,
+    maxAmountExclusive:
+      data.maxAmountExclusive,
     rewardAmount: data.rewardAmount,
     active: true,
     createdAt: now,
@@ -182,30 +233,40 @@ export function updateDemoCouponRule(
 ) {
   const store = getCouponStore();
 
-  const rule = store.find((item) => item.id === id);
+  const rule = store.find(
+    (item) => item.id === id,
+  );
 
-  if (!rule) return null;
+  if (!rule) {
+    return null;
+  }
 
   rule.name = data.name;
   rule.minAmount = data.minAmount;
-  rule.maxAmountExclusive = data.maxAmountExclusive;
+  rule.maxAmountExclusive =
+    data.maxAmountExclusive;
   rule.rewardAmount = data.rewardAmount;
   rule.active = data.active;
-  rule.updatedAt = new Date().toISOString();
+  rule.updatedAt =
+    new Date().toISOString();
 
   writeCouponStore(store);
 
   return rule;
 }
 
-export function deleteDemoCouponRule(id: string) {
+export function deleteDemoCouponRule(
+  id: string,
+) {
   const store = getCouponStore();
 
   const index = store.findIndex(
     (item) => item.id === id,
   );
 
-  if (index === -1) return false;
+  if (index === -1) {
+    return false;
+  }
 
   store.splice(index, 1);
 
@@ -214,8 +275,13 @@ export function deleteDemoCouponRule(id: string) {
   return true;
 }
 
-export function getDemoEligibleCoupon(amount: number) {
-  if (!Number.isFinite(amount) || amount <= 0) {
+export function getDemoEligibleCoupon(
+  amount: number,
+) {
+  if (
+    !Number.isFinite(amount) ||
+    amount <= 0
+  ) {
     return null;
   }
 
@@ -225,7 +291,8 @@ export function getDemoEligibleCoupon(amount: number) {
         rule.active &&
         amount >= rule.minAmount &&
         (rule.maxAmountExclusive === null ||
-          amount < rule.maxAmountExclusive),
+          amount <
+            rule.maxAmountExclusive),
     ) ?? null
   );
 }

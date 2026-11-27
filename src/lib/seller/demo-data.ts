@@ -10,11 +10,23 @@ const DATA_FILE = path.join(
   "demo-registrations.json",
 );
 
-function ensureDevelopment() {
-  if (process.env.NODE_ENV !== "development") {
-    throw new Error(
-      "Demo seller data is only available in development.",
-    );
+type DemoRegistrationGlobal = typeof globalThis & {
+  __kbmVercelDemoRegistrations?: SellerRegistration[];
+};
+
+function isVercelDemoMode() {
+  return (
+    process.env.NODE_ENV === "production" &&
+    process.env.KBM_DEMO_MODE === "true"
+  );
+}
+
+function ensureDemoMode() {
+  if (
+    process.env.NODE_ENV !== "development" &&
+    !isVercelDemoMode()
+  ) {
+    throw new Error("KBM demo mode is disabled.");
   }
 }
 
@@ -29,6 +41,7 @@ function getDefaultRegistrations(): SellerRegistration[] {
       customer_type: "regular",
       purchase_amount: 12_500,
       whatsapp_consent: true,
+      source: "demo",
       created_at: new Date(now - 5 * 60_000).toISOString(),
       seller_status: "pending",
       amount_status: "pending",
@@ -43,6 +56,7 @@ function getDefaultRegistrations(): SellerRegistration[] {
       customer_type: "first_time",
       purchase_amount: 4_250,
       whatsapp_consent: false,
+      source: "demo",
       created_at: new Date(
         now - 2 * 60 * 60_000,
       ).toISOString(),
@@ -59,13 +73,10 @@ function getDefaultRegistrations(): SellerRegistration[] {
       customer_type: "contractor",
       purchase_amount: 52_000,
       whatsapp_consent: true,
+      source: "demo",
       created_at: new Date(
         now - 24 * 60 * 60_000,
       ).toISOString(),
-
-      // Keep this record pending initially so demo data
-      // does not contain a fake "verified" purchase
-      // without actual purchased items.
       seller_status: "pending",
       amount_status: "pending",
       bill_status: "not_generated",
@@ -75,13 +86,35 @@ function getDefaultRegistrations(): SellerRegistration[] {
   ];
 }
 
-function writeStore(registrations: SellerRegistration[]) {
-  ensureDevelopment();
+function getVercelMemoryStore(): SellerRegistration[] {
+  const runtime = globalThis as DemoRegistrationGlobal;
+
+  if (!runtime.__kbmVercelDemoRegistrations) {
+    runtime.__kbmVercelDemoRegistrations =
+      getDefaultRegistrations();
+  }
+
+  return runtime.__kbmVercelDemoRegistrations;
+}
+
+function writeStore(
+  registrations: SellerRegistration[],
+) {
+  ensureDemoMode();
+
+  // Vercel serverless filesystem is not used for persistence.
+  if (isVercelDemoMode()) {
+    const runtime = globalThis as DemoRegistrationGlobal;
+    runtime.__kbmVercelDemoRegistrations = registrations;
+    return;
+  }
 
   const directory = path.dirname(DATA_FILE);
 
   if (!fs.existsSync(directory)) {
-    fs.mkdirSync(directory, { recursive: true });
+    fs.mkdirSync(directory, {
+      recursive: true,
+    });
   }
 
   fs.writeFileSync(
@@ -92,28 +125,47 @@ function writeStore(registrations: SellerRegistration[]) {
 }
 
 function getStore(): SellerRegistration[] {
-  ensureDevelopment();
+  ensureDemoMode();
+
+  if (isVercelDemoMode()) {
+    return getVercelMemoryStore();
+  }
 
   try {
     if (!fs.existsSync(DATA_FILE)) {
-      const defaults = getDefaultRegistrations();
+      const defaults =
+        getDefaultRegistrations();
+
       writeStore(defaults);
+
       return defaults;
     }
 
-    const raw = fs.readFileSync(DATA_FILE, "utf8").trim();
+    const raw = fs
+      .readFileSync(DATA_FILE, "utf8")
+      .trim();
 
     if (!raw) {
-      const defaults = getDefaultRegistrations();
+      const defaults =
+        getDefaultRegistrations();
+
       writeStore(defaults);
+
       return defaults;
     }
 
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown =
+      JSON.parse(raw);
 
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      const defaults = getDefaultRegistrations();
+    if (
+      !Array.isArray(parsed) ||
+      parsed.length === 0
+    ) {
+      const defaults =
+        getDefaultRegistrations();
+
       writeStore(defaults);
+
       return defaults;
     }
 
@@ -124,7 +176,9 @@ function getStore(): SellerRegistration[] {
       error,
     );
 
-    const defaults = getDefaultRegistrations();
+    const defaults =
+      getDefaultRegistrations();
+
     writeStore(defaults);
 
     return defaults;
@@ -158,13 +212,19 @@ export function markDemoSellerRegistrationRead(
   const store = getStore();
 
   const registration = store.find(
-    (item) => item.id === registrationId,
+    (item) =>
+      item.id === registrationId,
   );
 
-  if (!registration) return false;
+  if (!registration) {
+    return false;
+  }
 
-  registration.seller_notification_status = "read";
-  registration.updated_at = new Date().toISOString();
+  registration.seller_notification_status =
+    "read";
+
+  registration.updated_at =
+    new Date().toISOString();
 
   writeStore(store);
 
@@ -188,22 +248,32 @@ export function verifyDemoSellerRegistration(
   const store = getStore();
 
   const registration = store.find(
-    (item) => item.id === registrationId,
+    (item) =>
+      item.id === registrationId,
   );
 
-  if (!registration) return null;
+  if (!registration) {
+    return null;
+  }
 
-  const now = new Date().toISOString();
+  const now =
+    new Date().toISOString();
 
-  registration.verified_items = data.verified_items;
+  registration.verified_items =
+    data.verified_items;
+
   registration.verified_purchase_amount =
     data.verified_purchase_amount;
 
   registration.confirmed_coupon_value =
     data.confirmed_coupon_value;
 
-  registration.seller_status = "verified";
-  registration.amount_status = "verified";
+  registration.seller_status =
+    "verified";
+
+  registration.amount_status =
+    "verified";
+
   registration.coupon_status =
     data.confirmed_coupon_value > 0
       ? "approved"
@@ -227,16 +297,25 @@ export function rejectDemoSellerRegistration(
   const store = getStore();
 
   const registration = store.find(
-    (item) => item.id === registrationId,
+    (item) =>
+      item.id === registrationId,
   );
 
-  if (!registration) return null;
+  if (!registration) {
+    return null;
+  }
 
-  const now = new Date().toISOString();
+  const now =
+    new Date().toISOString();
 
-  registration.seller_status = "rejected";
-  registration.amount_status = "rejected";
-  registration.coupon_status = "rejected";
+  registration.seller_status =
+    "rejected";
+
+  registration.amount_status =
+    "rejected";
+
+  registration.coupon_status =
+    "rejected";
 
   registration.rejection_reason =
     data.rejection_reason;
@@ -258,14 +337,19 @@ export function generateDemoSellerBill(
   const store = getStore();
 
   const registration = store.find(
-    (item) => item.id === registrationId,
+    (item) =>
+      item.id === registrationId,
   );
 
-  if (!registration) return null;
+  if (!registration) {
+    return null;
+  }
 
   if (
-    registration.seller_status !== "verified" ||
-    registration.amount_status !== "verified" ||
+    registration.seller_status !==
+      "verified" ||
+    registration.amount_status !==
+      "verified" ||
     !registration.verified_purchase_amount
   ) {
     return null;
@@ -275,21 +359,33 @@ export function generateDemoSellerBill(
 
   const datePart = [
     now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
+    String(
+      now.getMonth() + 1,
+    ).padStart(2, "0"),
+    String(
+      now.getDate(),
+    ).padStart(2, "0"),
   ].join("");
 
-  const shortReference = registration.id
-    .replace(/[^a-zA-Z0-9]/g, "")
-    .slice(-6)
-    .toUpperCase();
+  const shortReference =
+    registration.id
+      .replace(
+        /[^a-zA-Z0-9]/g,
+        "",
+      )
+      .slice(-6)
+      .toUpperCase();
 
   const billNumber =
     registration.bill_number ||
     `KBM-${datePart}-${shortReference}`;
 
-  registration.bill_number = billNumber;
-  registration.bill_status = "generated";
+  registration.bill_number =
+    billNumber;
+
+  registration.bill_status =
+    "generated";
+
   registration.bill_generated_at =
     registration.bill_generated_at ||
     now.toISOString();
@@ -297,31 +393,39 @@ export function generateDemoSellerBill(
   registration.bill_file_name =
     `${billNumber}.pdf`;
 
-  registration.updated_at = now.toISOString();
+  registration.updated_at =
+    now.toISOString();
 
   writeStore(store);
 
   return registration;
 }
+
 export function markDemoSellerBillSent(
   registrationId: string,
 ) {
   const store = getStore();
 
   const registration = store.find(
-    (item) => item.id === registrationId,
+    (item) =>
+      item.id === registrationId,
   );
 
-  if (!registration) return null;
+  if (!registration) {
+    return null;
+  }
 
   if (
-    registration.bill_status !== "generated" &&
-    registration.bill_status !== "sent"
+    registration.bill_status !==
+      "generated" &&
+    registration.bill_status !==
+      "sent"
   ) {
     return null;
   }
 
-  const now = new Date().toISOString();
+  const now =
+    new Date().toISOString();
 
   registration.bill_status = "sent";
   registration.bill_sent_at = now;
@@ -331,16 +435,21 @@ export function markDemoSellerBillSent(
 
   return registration;
 }
-export function createDemoSellerRegistration(data: {
-  name: string;
-  phone: string;
-  customer_type: string;
-  purchase_amount: number;
-  whatsapp_consent: boolean;
-  source: string;
-}) {
+
+export function createDemoSellerRegistration(
+  data: {
+    name: string;
+    phone: string;
+    customer_type: string;
+    purchase_amount: number;
+    whatsapp_consent: boolean;
+    source: string;
+  },
+) {
   const store = getStore();
-  const now = new Date().toISOString();
+
+  const now =
+    new Date().toISOString();
 
   const registration: SellerRegistration = {
     id: `local-reg-${Date.now()}-${Math.random()
@@ -349,9 +458,16 @@ export function createDemoSellerRegistration(data: {
 
     name: data.name,
     phone: data.phone,
-    customer_type: data.customer_type,
-    purchase_amount: data.purchase_amount,
-    whatsapp_consent: data.whatsapp_consent,
+    customer_type:
+      data.customer_type,
+
+    purchase_amount:
+      data.purchase_amount,
+
+    whatsapp_consent:
+      data.whatsapp_consent,
+
+    source: data.source,
 
     created_at: now,
     updated_at: now,
@@ -360,10 +476,13 @@ export function createDemoSellerRegistration(data: {
     seller_status: "pending",
     bill_status: "not_generated",
     coupon_status: "pending",
-    seller_notification_status: "unread",
+
+    seller_notification_status:
+      "unread",
   };
 
   store.push(registration);
+
   writeStore(store);
 
   return registration;
