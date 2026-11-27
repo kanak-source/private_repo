@@ -28,8 +28,23 @@ type DemoSessionGlobal = typeof globalThis & {
 };
 
 function getSigningKey() {
+  const configuredKey = process.env.KBM_DEMO_SESSION_SECRET;
+
+  if (configuredKey && configuredKey.length >= 32) {
+    return configuredKey;
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "KBM_DEMO_SESSION_SECRET must be configured in production.",
+    );
+  }
+
   const runtime = globalThis as DemoSessionGlobal;
-  runtime.__kbmLocalDemoSessionKey ??= randomBytes(32).toString("base64url");
+
+  runtime.__kbmLocalDemoSessionKey ??=
+    randomBytes(32).toString("base64url");
+
   return runtime.__kbmLocalDemoSessionKey;
 }
 
