@@ -1,14 +1,10 @@
 import { NextResponse } from "next/server";
 import { getAuthorizedStaff } from "@/lib/auth/staff";
-import { isDevelopmentDemoStaff } from "@/lib/auth/demo-session";
-import {
-  deleteDemoCouponRule,
-  getDemoCouponRules,
-  updateDemoCouponRule,
-} from "@/lib/rewards/demo-coupon-data";
 
 type RouteContext = {
-  params: Promise<{ couponId: string }>;
+  params: Promise<{
+    couponId: string;
+  }>;
 };
 
 function rangesOverlap(
@@ -27,23 +23,33 @@ export async function PATCH(
   request: Request,
   { params }: RouteContext,
 ) {
-  const staff = await getAuthorizedStaff();
+  const staff =
+    await getAuthorizedStaff();
 
   if (!staff) {
     return NextResponse.json(
-      { error: "Staff authorization required." },
+      {
+        error:
+          "Staff authorization required.",
+      },
       { status: 401 },
     );
   }
 
-  if (!isDevelopmentDemoStaff(staff)) {
+  const { couponId } = await params;
+
+  if (
+    !couponId ||
+    couponId.length > 128
+  ) {
     return NextResponse.json(
-      { error: "Production coupon editing is not configured yet." },
-      { status: 501 },
+      {
+        error:
+          "Invalid coupon reference.",
+      },
+      { status: 400 },
     );
   }
-
-  const { couponId } = await params;
 
   let body: unknown;
 
@@ -51,150 +57,305 @@ export async function PATCH(
     body = await request.json();
   } catch {
     return NextResponse.json(
-      { error: "Invalid request body." },
+      {
+        error:
+          "Invalid request body.",
+      },
       { status: 400 },
     );
   }
 
-  if (!body || typeof body !== "object") {
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body)
+  ) {
     return NextResponse.json(
-      { error: "Invalid request body." },
+      {
+        error:
+          "Invalid request body.",
+      },
       { status: 400 },
     );
   }
 
-  const payload = body as Record<string, unknown>;
+  const payload =
+    body as Record<string, unknown>;
 
   const name =
     typeof payload.name === "string"
       ? payload.name.trim()
       : "";
 
-  const minAmount = Number(payload.minAmount);
+  const minAmount =
+    Number(payload.minAmount);
 
   const maxAmountExclusive =
     payload.maxAmountExclusive === null ||
     payload.maxAmountExclusive === "" ||
     payload.maxAmountExclusive === undefined
       ? null
-      : Number(payload.maxAmountExclusive);
+      : Number(
+          payload.maxAmountExclusive,
+        );
 
-  const rewardAmount = Number(payload.rewardAmount);
+  const rewardAmount =
+    Number(payload.rewardAmount);
 
-  const active = payload.active !== false;
+  const active =
+    payload.active !== false;
 
   if (!name) {
     return NextResponse.json(
-      { error: "Coupon name is required." },
+      {
+        error:
+          "Coupon name is required.",
+      },
       { status: 400 },
     );
   }
 
-  if (!Number.isFinite(minAmount) || minAmount <= 0) {
+  if (
+    !Number.isFinite(minAmount) ||
+    minAmount <= 0
+  ) {
     return NextResponse.json(
-      { error: "Minimum amount must be greater than zero." },
+      {
+        error:
+          "Minimum amount must be greater than zero.",
+      },
       { status: 400 },
     );
   }
 
   if (
     maxAmountExclusive !== null &&
-    (!Number.isFinite(maxAmountExclusive) ||
+    (!Number.isFinite(
+      maxAmountExclusive,
+    ) ||
       maxAmountExclusive <= minAmount)
   ) {
     return NextResponse.json(
-      { error: "Maximum amount must be greater than minimum amount." },
+      {
+        error:
+          "Maximum amount must be greater than minimum amount.",
+      },
       { status: 400 },
     );
   }
 
-  if (!Number.isFinite(rewardAmount) || rewardAmount <= 0) {
+  if (
+    !Number.isFinite(rewardAmount) ||
+    rewardAmount <= 0
+  ) {
     return NextResponse.json(
-      { error: "Reward must be greater than zero." },
+      {
+        error:
+          "Reward must be greater than zero.",
+      },
       { status: 400 },
     );
   }
 
-  if (active) {
-    const otherActiveRules = getDemoCouponRules().filter(
-      (rule) => rule.id !== couponId && rule.active,
-    );
+  try {
+    const { getFirebaseDb } =
+      await import(
+        "@/lib/firebase/admin"
+      );
 
-    const overlap = otherActiveRules.some((rule) =>
-      rangesOverlap(
-        minAmount,
-        maxAmountExclusive,
-        rule.minAmount,
-        rule.maxAmountExclusive,
-      ),
-    );
+    const { FieldValue } =
+      await import(
+        "firebase-admin/firestore"
+      );
 
-    if (overlap) {
+    const db = getFirebaseDb();
+
+    const documentReference =
+      db
+        .collection("coupon_rules")
+        .doc(couponId);
+
+    const existingDocument =
+      await documentReference.get();
+
+    if (!existingDocument.exists) {
       return NextResponse.json(
         {
           error:
-            "This purchase range overlaps with another active coupon rule.",
+            "Coupon rule not found.",
         },
-        { status: 400 },
+        { status: 404 },
       );
     }
-  }
 
-  const coupon = updateDemoCouponRule(couponId, {
-    name,
-    minAmount,
-    maxAmountExclusive,
-    rewardAmount,
-    active,
-  });
+    if (active) {
+      const snapshot = await db
+        .collection("coupon_rules")
+        .get();
 
-  if (!coupon) {
+      const overlap =
+        snapshot.docs.some(
+          (document) => {
+            if (
+              document.id === couponId
+            ) {
+              return false;
+            }
+
+            const data =
+              document.data();
+
+            if (
+              data.active !== true
+            ) {
+              return false;
+            }
+
+            const otherMin =
+              typeof data.minAmount ===
+              "number"
+                ? data.minAmount
+                : 0;
+
+            const otherMax =
+              typeof data
+                .maxAmountExclusive ===
+              "number"
+                ? data.maxAmountExclusive
+                : null;
+
+            return rangesOverlap(
+              minAmount,
+              maxAmountExclusive,
+              otherMin,
+              otherMax,
+            );
+          },
+        );
+
+      if (overlap) {
+        return NextResponse.json(
+          {
+            error:
+              "This purchase range overlaps with another active coupon rule.",
+          },
+          { status: 400 },
+        );
+      }
+    }
+
+    await documentReference.update({
+      name,
+      minAmount,
+      maxAmountExclusive,
+      rewardAmount,
+      active,
+
+      updatedAt:
+        FieldValue.serverTimestamp(),
+    });
+
+    return NextResponse.json({
+      success: true,
+
+      coupon: {
+        id: couponId,
+        name,
+        minAmount,
+        maxAmountExclusive,
+        rewardAmount,
+        active,
+      },
+    });
+  } catch (error) {
+    console.error(
+      "Coupon rule update failed:",
+      error,
+    );
+
     return NextResponse.json(
-      { error: "Coupon rule not found." },
-      { status: 404 },
+      {
+        error:
+          "Could not update coupon rule.",
+      },
+      { status: 503 },
     );
   }
-
-  return NextResponse.json({
-    success: true,
-    coupon,
-    demo: true,
-  });
 }
 
 export async function DELETE(
   _request: Request,
   { params }: RouteContext,
 ) {
-  const staff = await getAuthorizedStaff();
+  const staff =
+    await getAuthorizedStaff();
 
   if (!staff) {
     return NextResponse.json(
-      { error: "Staff authorization required." },
+      {
+        error:
+          "Staff authorization required.",
+      },
       { status: 401 },
-    );
-  }
-
-  if (!isDevelopmentDemoStaff(staff)) {
-    return NextResponse.json(
-      { error: "Production coupon deletion is not configured yet." },
-      { status: 501 },
     );
   }
 
   const { couponId } = await params;
 
-  const deleted = deleteDemoCouponRule(couponId);
-
-  if (!deleted) {
+  if (
+    !couponId ||
+    couponId.length > 128
+  ) {
     return NextResponse.json(
-      { error: "Coupon rule not found." },
-      { status: 404 },
+      {
+        error:
+          "Invalid coupon reference.",
+      },
+      { status: 400 },
     );
   }
 
-  return NextResponse.json({
-    success: true,
-    demo: true,
-  });
+  try {
+    const { getFirebaseDb } =
+      await import(
+        "@/lib/firebase/admin"
+      );
+
+    const documentReference =
+      getFirebaseDb()
+        .collection("coupon_rules")
+        .doc(couponId);
+
+    const document =
+      await documentReference.get();
+
+    if (!document.exists) {
+      return NextResponse.json(
+        {
+          error:
+            "Coupon rule not found.",
+        },
+        { status: 404 },
+      );
+    }
+
+    await documentReference.delete();
+
+    return NextResponse.json({
+      success: true,
+    });
+  } catch (error) {
+    console.error(
+      "Coupon rule deletion failed:",
+      error,
+    );
+
+    return NextResponse.json(
+      {
+        error:
+          "Could not delete coupon rule.",
+      },
+      { status: 503 },
+    );
+  }
 }

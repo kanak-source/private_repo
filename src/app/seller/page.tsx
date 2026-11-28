@@ -4,7 +4,6 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import SellerDashboard from "@/components/SellerDashboard";
 import { getAuthorizedStaff } from "@/lib/auth/staff";
-import { isDevelopmentDemoStaff } from "@/lib/auth/demo-session";
 
 export const metadata: Metadata = {
   title: "Seller Dashboard | Krishna Building Material",
@@ -19,9 +18,8 @@ export default async function SellerPage() {
     <>
       <Header />
       <SellerDashboard
-        staffName={staff.fullName}
-        demoMode={isDevelopmentDemoStaff(staff)}
-      />
+  staffName={staff.fullName}
+/>
       <Footer />
     </>
   );

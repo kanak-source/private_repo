@@ -1,105 +1,342 @@
 import { NextResponse } from "next/server";
 import { getAuthorizedStaff } from "@/lib/auth/staff";
-import { isDevelopmentDemoStaff } from "@/lib/auth/demo-session";
-import { getFirebaseDb } from "@/lib/firebase/admin";
-import {
-  getDemoSellerRegistration,
-  verifyDemoSellerRegistration,
-  rejectDemoSellerRegistration,
-} from "@/lib/seller/demo-data";
-import { getEligibleCoupon } from "@/lib/rewards/coupons";
-import { getDemoEligibleCoupon } from "@/lib/rewards/demo-coupon-data";
-import type { SellerRegistration } from "@/lib/seller/types";
+import type {
+  SellerRegistration,
+  VerifiedPurchaseItem,
+} from "@/lib/seller/types";
 
-type RouteContext = { params: Promise<{ registrationId: string }> };
+type RouteContext = {
+  params: Promise<{
+    registrationId: string;
+  }>;
+};
 
-function timestampToIso(value: unknown): string | null {
-  if (!value || typeof value !== "object" || !("toDate" in value)) return null;
+function timestampToIso(
+  value: unknown,
+): string | null {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("toDate" in value)
+  ) {
+    return null;
+  }
+
   const toDate = value.toDate;
-  if (typeof toDate !== "function") return null;
+
+  if (typeof toDate !== "function") {
+    return null;
+  }
+
   const date = toDate.call(value);
-  return date instanceof Date && Number.isFinite(date.getTime())
+
+  return date instanceof Date &&
+    Number.isFinite(date.getTime())
     ? date.toISOString()
     : null;
 }
 
-export async function GET(_request: Request, { params }: RouteContext) {
-  const staff = await getAuthorizedStaff();
-  if (!staff) {
-    return NextResponse.json({ error: "Staff authorization required." }, { status: 401 });
-  }
+function mapRegistration(
+  id: string,
+  data: Record<string, unknown>,
+): SellerRegistration {
+  const purchaseAmount =
+    typeof data.purchase_amount === "number" &&
+    Number.isFinite(data.purchase_amount)
+      ? data.purchase_amount
+      : null;
 
-  const { registrationId } = await params;
-  if (!registrationId || registrationId.length > 128) {
-    return NextResponse.json({ error: "Invalid customer reference." }, { status: 400 });
-  }
-  if (isDevelopmentDemoStaff(staff)) {
-    const registration = getDemoSellerRegistration(registrationId);
-    if (!registration) {
-      return NextResponse.json({ error: "Customer registration not found." }, { status: 404 });
-    }
-    return NextResponse.json(
-      { registration, demo: true },
-      { headers: { "Cache-Control": "private, no-store, max-age=0" } },
-    );
-  }
+  const verifiedAmount =
+    typeof data.verified_purchase_amount ===
+      "number" &&
+    Number.isFinite(
+      data.verified_purchase_amount,
+    )
+      ? data.verified_purchase_amount
+      : null;
 
-  try {
-    const document = await getFirebaseDb()
-      .collection("customer_registrations")
-      .doc(registrationId)
-      .get();
-    if (!document.exists) {
-      return NextResponse.json({ error: "Customer registration not found." }, { status: 404 });
-    }
+  const confirmedReward =
+    typeof data.confirmed_coupon_value ===
+      "number" &&
+    Number.isFinite(
+      data.confirmed_coupon_value,
+    )
+      ? data.confirmed_coupon_value
+      : null;
 
-    const data = document.data() ?? {};
-    const amount = data.purchase_amount;
-    const registration: SellerRegistration = {
-      id: document.id,
-      name: typeof data.name === "string" ? data.name : "",
-      phone: typeof data.phone === "string" ? data.phone : "",
-      customer_type:
-        typeof data.customer_type === "string" ? data.customer_type : "",
-      purchase_amount:
-        typeof amount === "number" && Number.isFinite(amount) ? amount : null,
-      whatsapp_consent: data.whatsapp_consent === true,
-      created_at: timestampToIso(data.created_at),
-      seller_status:
-        typeof data.seller_status === "string" ? data.seller_status : "pending",
-      amount_status:
-        typeof data.amount_status === "string" ? data.amount_status : "pending",
-      bill_status:
-        typeof data.bill_status === "string" ? data.bill_status : "not_generated",
-      coupon_status:
-        typeof data.coupon_status === "string" ? data.coupon_status : "pending",
-      seller_notification_status:
-        data.seller_notification_status === "read" ? "read" : "unread",
-    };
+  return {
+    id,
 
-    return NextResponse.json({ registration }, {
-      headers: { "Cache-Control": "private, no-store, max-age=0" },
-    });
-  } catch (error) {
-    console.error("Seller customer lookup failed:", error);
-    return NextResponse.json({ error: "Could not load this customer." }, { status: 503 });
-  }
+    name:
+      typeof data.name === "string"
+        ? data.name
+        : "",
+
+    phone:
+      typeof data.phone === "string"
+        ? data.phone
+        : "",
+
+    customer_type:
+      typeof data.customer_type === "string"
+        ? data.customer_type
+        : "",
+
+    purchase_amount: purchaseAmount,
+
+    whatsapp_consent:
+      data.whatsapp_consent === true,
+
+    source:
+      typeof data.source === "string"
+        ? data.source
+        : undefined,
+
+    created_at:
+      timestampToIso(data.created_at),
+
+    updated_at:
+      timestampToIso(data.updated_at),
+
+    seller_status:
+      typeof data.seller_status === "string"
+        ? data.seller_status
+        : "pending",
+
+    amount_status:
+      typeof data.amount_status === "string"
+        ? data.amount_status
+        : "pending",
+
+    bill_status:
+      typeof data.bill_status === "string"
+        ? data.bill_status
+        : "not_generated",
+
+    coupon_status:
+      typeof data.coupon_status === "string"
+        ? data.coupon_status
+        : "pending",
+
+    seller_notification_status:
+      data.seller_notification_status === "read"
+        ? "read"
+        : "unread",
+
+    verified_items:
+      Array.isArray(data.verified_items)
+        ? (data.verified_items as VerifiedPurchaseItem[])
+        : [],
+
+    verified_purchase_amount:
+      verifiedAmount,
+
+    confirmed_coupon_value:
+      confirmedReward,
+
+    rejection_reason:
+      typeof data.rejection_reason === "string"
+        ? data.rejection_reason
+        : null,
+
+    seller_note:
+      typeof data.seller_note === "string"
+        ? data.seller_note
+        : null,
+
+    verified_at:
+      timestampToIso(data.verified_at),
+
+    rejected_at:
+      timestampToIso(data.rejected_at),
+
+    bill_number:
+      typeof data.bill_number === "string"
+        ? data.bill_number
+        : null,
+
+    bill_generated_at:
+      timestampToIso(
+        data.bill_generated_at,
+      ),
+
+    bill_file_name:
+      typeof data.bill_file_name === "string"
+        ? data.bill_file_name
+        : null,
+
+    bill_sent_at:
+      timestampToIso(data.bill_sent_at),
+  };
 }
-export async function POST(request: Request, { params }: RouteContext) {
+
+async function findEligibleCoupon(
+  amount: number,
+) {
+  const { getFirebaseDb } =
+    await import("@/lib/firebase/admin");
+
+  const snapshot = await getFirebaseDb()
+    .collection("coupon_rules")
+    .get();
+
+  const rules = snapshot.docs
+    .map((document) => {
+      const data = document.data();
+
+      return {
+        id: document.id,
+
+        active:
+          data.active === true,
+
+        minAmount:
+          typeof data.minAmount === "number"
+            ? data.minAmount
+            : 0,
+
+        maxAmountExclusive:
+          typeof data.maxAmountExclusive ===
+          "number"
+            ? data.maxAmountExclusive
+            : null,
+
+        rewardAmount:
+          typeof data.rewardAmount === "number"
+            ? data.rewardAmount
+            : 0,
+      };
+    })
+    .filter((rule) => rule.active)
+    .sort(
+      (a, b) =>
+        a.minAmount - b.minAmount,
+    );
+
+  return (
+    rules.find(
+      (rule) =>
+        amount >= rule.minAmount &&
+        (rule.maxAmountExclusive === null ||
+          amount <
+            rule.maxAmountExclusive),
+    ) ?? null
+  );
+}
+
+export async function GET(
+  _request: Request,
+  { params }: RouteContext,
+) {
   const staff = await getAuthorizedStaff();
 
   if (!staff) {
     return NextResponse.json(
-      { error: "Staff authorization required." },
+      {
+        error:
+          "Staff authorization required.",
+      },
       { status: 401 },
     );
   }
 
   const { registrationId } = await params;
 
-  if (!registrationId || registrationId.length > 128) {
+  if (
+    !registrationId ||
+    registrationId.length > 128
+  ) {
     return NextResponse.json(
-      { error: "Invalid customer reference." },
+      {
+        error:
+          "Invalid customer reference.",
+      },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const { getFirebaseDb } =
+      await import("@/lib/firebase/admin");
+
+    const document =
+      await getFirebaseDb()
+        .collection(
+          "customer_registrations",
+        )
+        .doc(registrationId)
+        .get();
+
+    if (!document.exists) {
+      return NextResponse.json(
+        {
+          error:
+            "Customer registration not found.",
+        },
+        { status: 404 },
+      );
+    }
+
+    const registration =
+      mapRegistration(
+        document.id,
+        document.data() ?? {},
+      );
+
+    return NextResponse.json(
+      {
+        registration,
+      },
+      {
+        headers: {
+          "Cache-Control":
+            "private, no-store, max-age=0",
+        },
+      },
+    );
+  } catch (error) {
+    console.error(
+      "Seller customer lookup failed:",
+      error,
+    );
+
+    return NextResponse.json(
+      {
+        error:
+          "Could not load this customer.",
+      },
+      { status: 503 },
+    );
+  }
+}
+
+export async function POST(
+  request: Request,
+  { params }: RouteContext,
+) {
+  const staff = await getAuthorizedStaff();
+
+  if (!staff) {
+    return NextResponse.json(
+      {
+        error:
+          "Staff authorization required.",
+      },
+      { status: 401 },
+    );
+  }
+
+  const { registrationId } = await params;
+
+  if (
+    !registrationId ||
+    registrationId.length > 128
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Invalid customer reference.",
+      },
       { status: 400 },
     );
   }
@@ -110,253 +347,292 @@ export async function POST(request: Request, { params }: RouteContext) {
     body = await request.json();
   } catch {
     return NextResponse.json(
-      { error: "Invalid request body." },
+      {
+        error:
+          "Invalid request body.",
+      },
       { status: 400 },
     );
   }
 
-  if (!body || typeof body !== "object") {
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body)
+  ) {
     return NextResponse.json(
-      { error: "Invalid request body." },
+      {
+        error:
+          "Invalid request body.",
+      },
       { status: 400 },
     );
   }
 
-  const payload = body as Record<string, unknown>;
+  const payload =
+    body as Record<string, unknown>;
+
   const action = payload.action;
 
-  // -------------------------
-  // VERIFY PURCHASE
-  // -------------------------
+  try {
+    const { getFirebaseDb } =
+      await import("@/lib/firebase/admin");
 
-  if (action === "verify") {
-    const verifiedAmount = Number(payload.verified_purchase_amount);
-
-    if (!Number.isFinite(verifiedAmount) || verifiedAmount <= 0) {
-      return NextResponse.json(
-        { error: "Verified purchase amount must be greater than zero." },
-        { status: 400 },
-      );
-    }
-
-    if (!Array.isArray(payload.verified_items) || payload.verified_items.length === 0) {
-      return NextResponse.json(
-        { error: "At least one purchased item is required." },
-        { status: 400 },
-      );
-    }
-
-    const verifiedItems = [];
-
-    for (const rawItem of payload.verified_items) {
-      if (!rawItem || typeof rawItem !== "object") {
-        return NextResponse.json(
-          { error: "Invalid purchased item." },
-          { status: 400 },
-        );
-      }
-
-      const item = rawItem as Record<string, unknown>;
-
-      const productName =
-        typeof item.product_name === "string"
-          ? item.product_name.trim()
-          : "";
-
-      const quantity = Number(item.quantity);
-      const unitPrice = Number(item.unit_price);
-
-      if (!productName) {
-        return NextResponse.json(
-          { error: "Every purchased item must have a product name." },
-          { status: 400 },
-        );
-      }
-
-      if (!Number.isFinite(quantity) || quantity <= 0) {
-        return NextResponse.json(
-          { error: "Every purchased item must have a valid quantity." },
-          { status: 400 },
-        );
-      }
-
-      if (!Number.isFinite(unitPrice) || unitPrice < 0) {
-        return NextResponse.json(
-          { error: "Every purchased item must have a valid unit price." },
-          { status: 400 },
-        );
-      }
-
-      verifiedItems.push({
-        id:
-          typeof item.id === "string"
-            ? item.id
-            : String(item.id ?? crypto.randomUUID()),
-        product_name: productName,
-        quantity,
-        unit_price: unitPrice,
-        line_total: quantity * unitPrice,
-      });
-    }
-
-   const coupon = isDevelopmentDemoStaff(staff)
-  ? getDemoEligibleCoupon(verifiedAmount)
-  : getEligibleCoupon(verifiedAmount);
-
-    if (isDevelopmentDemoStaff(staff)) {
-      const registration = verifyDemoSellerRegistration(
-        registrationId,
-        {
-          verified_items: verifiedItems,
-          verified_purchase_amount: verifiedAmount,
-          confirmed_coupon_value: coupon?.rewardAmount ?? 0,
-        },
+    const { FieldValue } =
+      await import(
+        "firebase-admin/firestore"
       );
 
-      if (!registration) {
-        return NextResponse.json(
-          { error: "Customer registration not found." },
-          { status: 404 },
-        );
-      }
+    const db = getFirebaseDb();
 
-      return NextResponse.json({
-        success: true,
-        registration,
-        demo: true,
-      });
-    }
-
-    try {
-      const documentReference = getFirebaseDb()
-        .collection("customer_registrations")
+    const documentReference =
+      db
+        .collection(
+          "customer_registrations",
+        )
         .doc(registrationId);
 
-      const document = await documentReference.get();
+    const document =
+      await documentReference.get();
 
-      if (!document.exists) {
+    if (!document.exists) {
+      return NextResponse.json(
+        {
+          error:
+            "Customer registration not found.",
+        },
+        { status: 404 },
+      );
+    }
+
+    const existingData =
+      document.data() ?? {};
+
+    // ==========================================
+    // APPROVE / VERIFY PURCHASE
+    // ==========================================
+
+    if (action === "verify") {
+      const purchaseAmount =
+        typeof existingData.purchase_amount ===
+          "number" &&
+        Number.isFinite(
+          existingData.purchase_amount,
+        )
+          ? existingData.purchase_amount
+          : null;
+
+      if (
+        purchaseAmount === null ||
+        purchaseAmount <= 0
+      ) {
         return NextResponse.json(
-          { error: "Customer registration not found." },
-          { status: 404 },
+          {
+            error:
+              "Customer purchase amount is invalid.",
+          },
+          { status: 400 },
         );
       }
 
-      const now = new Date();
+      if (
+        !Array.isArray(
+          payload.verified_items,
+        ) ||
+        payload.verified_items.length === 0
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "At least one purchased item is required.",
+          },
+          { status: 400 },
+        );
+      }
+
+      const verifiedItems:
+        VerifiedPurchaseItem[] = [];
+
+      for (
+        const rawItem of
+        payload.verified_items
+      ) {
+        if (
+          !rawItem ||
+          typeof rawItem !== "object"
+        ) {
+          return NextResponse.json(
+            {
+              error:
+                "Invalid purchased item.",
+            },
+            { status: 400 },
+          );
+        }
+
+        const item =
+          rawItem as Record<
+            string,
+            unknown
+          >;
+
+        const productName =
+          typeof item.product_name ===
+          "string"
+            ? item.product_name.trim()
+            : "";
+
+        if (!productName) {
+          return NextResponse.json(
+            {
+              error:
+                "Every purchased item must have a name.",
+            },
+            { status: 400 },
+          );
+        }
+
+        verifiedItems.push({
+          id:
+            typeof item.id === "string" &&
+            item.id
+              ? item.id
+              : crypto.randomUUID(),
+
+          product_name: productName,
+        });
+      }
+
+      const coupon =
+        await findEligibleCoupon(
+          purchaseAmount,
+        );
+
+      const confirmedReward =
+        coupon?.rewardAmount ?? 0;
 
       await documentReference.update({
-        verified_items: verifiedItems,
-        verified_purchase_amount: verifiedAmount,
-        confirmed_coupon_value: coupon?.rewardAmount ?? 0,
+        verified_items:
+          verifiedItems,
+
+        // Customer amount is the verified amount.
+        verified_purchase_amount:
+          purchaseAmount,
+
+        confirmed_coupon_value:
+          confirmedReward,
 
         seller_status: "verified",
+
         amount_status: "verified",
-        coupon_status: "approved",
 
-        verified_at: now,
-        updated_at: now,
+        coupon_status:
+          confirmedReward > 0
+            ? "approved"
+            : "no_reward",
+
+        verified_at:
+          FieldValue.serverTimestamp(),
+
+        updated_at:
+          FieldValue.serverTimestamp(),
       });
+
+      const updatedDocument =
+        await documentReference.get();
 
       return NextResponse.json({
         success: true,
-      });
-    } catch (error) {
-      console.error("Purchase verification failed:", error);
 
-      return NextResponse.json(
-        { error: "Could not verify this purchase." },
-        { status: 503 },
-      );
-    }
-  }
-
-  // -------------------------
-  // REJECT CLAIM
-  // -------------------------
-
-  if (action === "reject") {
-    const rejectionReason =
-      typeof payload.rejection_reason === "string"
-        ? payload.rejection_reason.trim()
-        : "";
-
-    const sellerNote =
-      typeof payload.seller_note === "string"
-        ? payload.seller_note.trim()
-        : "";
-
-    if (!rejectionReason) {
-      return NextResponse.json(
-        { error: "A rejection reason is required." },
-        { status: 400 },
-      );
-    }
-
-    if (isDevelopmentDemoStaff(staff)) {
-      const registration = rejectDemoSellerRegistration(
-        registrationId,
-        {
-          rejection_reason: rejectionReason,
-          seller_note: sellerNote,
-        },
-      );
-
-      if (!registration) {
-        return NextResponse.json(
-          { error: "Customer registration not found." },
-          { status: 404 },
-        );
-      }
-
-      return NextResponse.json({
-        success: true,
-        registration,
-        demo: true,
+        registration:
+          mapRegistration(
+            updatedDocument.id,
+            updatedDocument.data() ?? {},
+          ),
       });
     }
 
-    try {
-      const documentReference = getFirebaseDb()
-        .collection("customer_registrations")
-        .doc(registrationId);
+    // ==========================================
+    // REJECT CUSTOMER CLAIM
+    // ==========================================
 
-      const document = await documentReference.get();
+    if (action === "reject") {
+      const rejectionReason =
+        typeof payload.rejection_reason ===
+        "string"
+          ? payload.rejection_reason.trim()
+          : "";
 
-      if (!document.exists) {
+      const sellerNote =
+        typeof payload.seller_note ===
+        "string"
+          ? payload.seller_note.trim()
+          : "";
+
+      if (!rejectionReason) {
         return NextResponse.json(
-          { error: "Customer registration not found." },
-          { status: 404 },
+          {
+            error:
+              "A rejection reason is required.",
+          },
+          { status: 400 },
         );
       }
-
-      const now = new Date();
 
       await documentReference.update({
         seller_status: "rejected",
+
         amount_status: "rejected",
+
         coupon_status: "rejected",
 
-        rejection_reason: rejectionReason,
-        seller_note: sellerNote,
+        confirmed_coupon_value: null,
 
-        rejected_at: now,
-        updated_at: now,
+        rejection_reason:
+          rejectionReason,
+
+        seller_note:
+          sellerNote || null,
+
+        rejected_at:
+          FieldValue.serverTimestamp(),
+
+        updated_at:
+          FieldValue.serverTimestamp(),
       });
+
+      const updatedDocument =
+        await documentReference.get();
 
       return NextResponse.json({
         success: true,
+
+        registration:
+          mapRegistration(
+            updatedDocument.id,
+            updatedDocument.data() ?? {},
+          ),
       });
-    } catch (error) {
-      console.error("Purchase rejection failed:", error);
-
-      return NextResponse.json(
-        { error: "Could not reject this purchase." },
-        { status: 503 },
-      );
     }
-  }
 
-  return NextResponse.json(
-    { error: "Invalid action." },
-    { status: 400 },
-  );
+    return NextResponse.json(
+      {
+        error: "Invalid action.",
+      },
+      { status: 400 },
+    );
+  } catch (error) {
+    console.error(
+      "Seller customer update failed:",
+      error,
+    );
+
+    return NextResponse.json(
+      {
+        error:
+          "Could not update this customer.",
+      },
+      { status: 503 },
+    );
+  }
 }

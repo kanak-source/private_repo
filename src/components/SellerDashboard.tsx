@@ -10,6 +10,7 @@ import {
   Users,
   Download,
   Gift,
+  TableProperties,
 } from "lucide-react";
 import StaffLogoutButton from "@/components/StaffLogoutButton";
 import type { SellerRegistration } from "@/lib/seller/types";
@@ -53,10 +54,8 @@ function statusLabel(value: string) {
 
 export default function SellerDashboard({
   staffName,
-  demoMode,
 }: {
   staffName: string;
-  demoMode: boolean;
 }) {
   const router = useRouter();
   const [registrations, setRegistrations] = useState<SellerRegistration[]>([]);
@@ -196,11 +195,6 @@ const overdueCount = registrations.filter((registration) => {
               Seller Dashboard
             </h1>
             <p className="mt-2 text-sm text-gray-300">Welcome, {staffName}</p>
-            {demoMode && (
-              <p className="mt-3 inline-flex rounded-full border border-orange-300/30 bg-orange-300/10 px-3 py-1 text-xs font-semibold text-orange-200">
-                Local demo mode · sample registrations
-              </p>
-            )}
           </div>
           <div className="flex flex-wrap items-center gap-3">
   <a
@@ -210,6 +204,14 @@ const overdueCount = registrations.filter((registration) => {
     <Gift size={17} />
     Coupons
   </a>
+
+  <a
+  href="/seller/records"
+  className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/20"
+>
+  <TableProperties size={17} />
+  Customer Records
+</a>
 
   <a
     href="/api/seller/export"

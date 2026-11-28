@@ -6,13 +6,14 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Check,
-  Clock3,
   ExternalLink,
   Plus,
   Trash2,
   ShieldCheck,
   XCircle,
+  ReceiptText,
 } from "lucide-react";
+
 import type { SellerRegistration } from "@/lib/seller/types";
 
 const customerTypeLabels: Record<string, string> = {
@@ -29,10 +30,8 @@ const inr = new Intl.NumberFormat("en-IN", {
 });
 
 type PurchaseItem = {
-  id: number;
+  id: string;
   product_name: string;
-  quantity: number;
-  unit_price: number;
 };
 
 type ManagedCouponRule = {
@@ -44,8 +43,14 @@ type ManagedCouponRule = {
   active: boolean;
 };
 
-function formatDate(value: string | null) {
+function formatDate(value?: string | null) {
   if (!value) return "Date unavailable";
+
+  const date = new Date(value);
+
+  if (!Number.isFinite(date.getTime())) {
+    return "Date unavailable";
+  }
 
   return new Intl.DateTimeFormat("en-IN", {
     day: "numeric",
@@ -53,13 +58,15 @@ function formatDate(value: string | null) {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-  }).format(new Date(value));
+  }).format(date);
 }
 
 function readable(value: string) {
   return value
     .replaceAll("_", " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+    .replace(/\b\w/g, (letter) =>
+      letter.toUpperCase(),
+    );
 }
 
 export default function SellerCustomerDetail({
@@ -70,106 +77,171 @@ export default function SellerCustomerDetail({
   const router = useRouter();
 
   const [registration, setRegistration] =
-    useState<SellerRegistration | null>(null);
+    useState<SellerRegistration | null>(
+      null,
+    );
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [managedCoupons, setManagedCoupons] = useState<ManagedCouponRule[]>([]);
-  const [generatingBill, setGeneratingBill] = useState(false);
-const [billError, setBillError] = useState("");
+  const [managedCoupons, setManagedCoupons] =
+    useState<ManagedCouponRule[]>([]);
 
-  const [verificationMode, setVerificationMode] = useState<
-    "none" | "verify" | "reject"
-  >("none");
+  const [loading, setLoading] =
+    useState(true);
 
-  const [items, setItems] = useState<PurchaseItem[]>([
-    {
-      id: 1,
-      product_name: "",
-      quantity: 1,
-      unit_price: 0,
-    },
-  ]);
+  const [error, setError] =
+    useState("");
 
-  const [finalAmount, setFinalAmount] = useState<number>(0);
+  const [verificationMode, setVerificationMode] =
+    useState<
+      "none" | "verify" | "reject"
+    >("none");
 
-  const [rejectionReason, setRejectionReason] = useState("");
-  const [sellerNote, setSellerNote] = useState("");
-  const [saving, setSaving] = useState(false);
-const [actionError, setActionError] = useState("");
-const [actionSuccess, setActionSuccess] = useState("");
+  const [items, setItems] =
+    useState<PurchaseItem[]>([
+      {
+        id: "item-1",
+        product_name: "",
+      },
+    ]);
+
+  const [
+    rejectionReason,
+    setRejectionReason,
+  ] = useState("");
+
+  const [sellerNote, setSellerNote] =
+    useState("");
+
+  const [saving, setSaving] =
+    useState(false);
+
+  const [
+    actionError,
+    setActionError,
+  ] = useState("");
+
+  const [
+    actionSuccess,
+    setActionSuccess,
+  ] = useState("");
+
+  const [
+    generatingBill,
+    setGeneratingBill,
+  ] = useState(false);
+
+  const [billError, setBillError] =
+    useState("");
 
   useEffect(() => {
     let active = true;
 
     async function load() {
       try {
+        setLoading(true);
+        setError("");
+
+        /*
+         * Mark seller notification as read.
+         */
         const readResponse = await fetch(
           `/api/seller/customers/${encodeURIComponent(
             registrationId,
           )}/read`,
-          { method: "POST" },
+          {
+            method: "POST",
+          },
         );
 
-        if (readResponse.status === 401) {
+        if (
+          readResponse.status === 401
+        ) {
           router.replace(
             `/staff/login?next=${encodeURIComponent(
               `/seller/customers/${registrationId}`,
             )}`,
           );
+
           return;
         }
 
         if (!readResponse.ok) {
-          const result = await readResponse.json();
+          const result =
+            await readResponse.json();
 
           throw new Error(
-            result.error || "Could not open this customer record.",
+            result.error ||
+              "Could not open this customer record.",
           );
         }
 
-        const response = await fetch(
-          `/api/seller/customers/${encodeURIComponent(registrationId)}`,
-          { cache: "no-store" },
-        );
+        /*
+         * Load customer + coupon rules.
+         */
+        const [
+          customerResponse,
+          couponResponse,
+        ] = await Promise.all([
+          fetch(
+            `/api/seller/customers/${encodeURIComponent(
+              registrationId,
+            )}`,
+            {
+              cache: "no-store",
+            },
+          ),
 
-        if (response.status === 401) {
+          fetch(
+            "/api/seller/coupons",
+            {
+              cache: "no-store",
+            },
+          ),
+        ]);
+
+        if (
+          customerResponse.status ===
+          401
+        ) {
           router.replace(
             `/staff/login?next=${encodeURIComponent(
               `/seller/customers/${registrationId}`,
             )}`,
           );
+
           return;
         }
 
-        const couponResponse = await fetch("/api/seller/coupons", {
-  cache: "no-store",
-});
+        const customerResult =
+          await customerResponse.json();
 
-if (couponResponse.ok) {
-  const couponResult = await couponResponse.json();
-
-  if (active) {
-    setManagedCoupons(couponResult.coupons || []);
-  }
-}
-
-        const result = await response.json();
-
-        if (!response.ok) {
+        if (!customerResponse.ok) {
           throw new Error(
-            result.error || "Could not load this customer.",
+            customerResult.error ||
+              "Could not load this customer.",
           );
         }
 
         if (active) {
-          setRegistration(result.registration as SellerRegistration);
+          setRegistration(
+            customerResult.registration as SellerRegistration,
+          );
         }
-      } catch (error) {
+
+        if (couponResponse.ok) {
+          const couponResult =
+            await couponResponse.json();
+
+          if (active) {
+            setManagedCoupons(
+              couponResult.coupons || [],
+            );
+          }
+        }
+      } catch (loadError) {
         if (active) {
           setError(
-            error instanceof Error
-              ? error.message
+            loadError instanceof Error
+              ? loadError.message
               : "Could not load this customer.",
           );
         }
@@ -181,49 +253,56 @@ if (couponResponse.ok) {
     }
 
     void load();
+
     return () => {
       active = false;
     };
   }, [registrationId, router]);
-function getManagedCoupon(amount: number) {
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return null;
+
+  function getManagedCoupon(
+    amount: number,
+  ) {
+    if (
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
+      return null;
+    }
+
+    return (
+      managedCoupons.find(
+        (rule) =>
+          rule.active &&
+          amount >= rule.minAmount &&
+          (rule.maxAmountExclusive ===
+            null ||
+            amount <
+              rule.maxAmountExclusive),
+      ) ?? null
+    );
   }
 
-  return (
-    managedCoupons.find(
-      (rule) =>
-        rule.active &&
-        amount >= rule.minAmount &&
-        (rule.maxAmountExclusive === null ||
-          amount < rule.maxAmountExclusive),
-    ) ?? null
-  );
-}
+  const purchaseAmount =
+    registration?.purchase_amount ??
+    null;
 
-  const coupon =
-  registration?.purchase_amount === null || !registration
-    ? null
-    : getManagedCoupon(registration.purchase_amount);
-
-  const calculatedTotal = items.reduce((total, item) => {
-    return total + item.quantity * item.unit_price;
-  }, 0);
-
-  const verifiedCoupon =
-  finalAmount > 0 ? getManagedCoupon(finalAmount) : null;
+  const eligibleCoupon =
+    purchaseAmount !== null
+      ? getManagedCoupon(
+          purchaseAmount,
+        )
+      : null;
 
   function updateItem(
-    id: number,
-    field: "product_name" | "quantity" | "unit_price",
-    value: string | number,
+    id: string,
+    value: string,
   ) {
     setItems((current) =>
       current.map((item) =>
         item.id === id
           ? {
               ...item,
-              [field]: value,
+              product_name: value,
             }
           : item,
       ),
@@ -234,254 +313,311 @@ function getManagedCoupon(amount: number) {
     setItems((current) => [
       ...current,
       {
-        id: Date.now(),
+        id: crypto.randomUUID(),
         product_name: "",
-        quantity: 1,
-        unit_price: 0,
       },
     ]);
   }
 
-  function removeItem(id: number) {
+  function removeItem(id: string) {
     setItems((current) => {
       if (current.length === 1) {
         return current;
       }
 
-      return current.filter((item) => item.id !== id);
+      return current.filter(
+        (item) => item.id !== id,
+      );
     });
   }
 
-  function useCalculatedTotal() {
-    setFinalAmount(calculatedTotal);
-  }
   async function handleVerifyPurchase() {
-  if (saving) return;
+    if (saving) return;
 
-  if (finalAmount <= 0) {
-    setActionError("Final verified amount must be greater than zero.");
-    return;
-  }
+    const cleanedItems = items
+      .map((item) => ({
+        id: item.id,
+        product_name:
+          item.product_name.trim(),
+      }))
+      .filter(
+        (item) =>
+          item.product_name.length > 0,
+      );
 
-  if (
-    items.some(
-      (item) =>
-        !item.product_name.trim() ||
-        item.quantity <= 0 ||
-        item.unit_price < 0,
-    )
-  ) {
-    setActionError("Please complete all purchased item details.");
-    return;
-  }
+    if (
+      cleanedItems.length === 0
+    ) {
+      setActionError(
+        "Please enter at least one purchased item.",
+      );
 
-  setSaving(true);
-  setActionError("");
-  setActionSuccess("");
+      return;
+    }
 
-  try {
-    const response = await fetch(
-      `/api/seller/customers/${encodeURIComponent(registrationId)}`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+    if (
+      items.some(
+        (item) =>
+          !item.product_name.trim(),
+      )
+    ) {
+      setActionError(
+        "Please enter the name of every purchased item or remove the empty row.",
+      );
+
+      return;
+    }
+
+    setSaving(true);
+    setActionError("");
+    setActionSuccess("");
+
+    try {
+      const response = await fetch(
+        `/api/seller/customers/${encodeURIComponent(
+          registrationId,
+        )}`,
+        {
+          method: "POST",
+
+          headers: {
+            "Content-Type":
+              "application/json",
+          },
+
+          body: JSON.stringify({
+            action: "verify",
+
+            verified_items:
+              cleanedItems,
+          }),
         },
-        body: JSON.stringify({
-          action: "verify",
-          verified_purchase_amount: finalAmount,
-          verified_items: items.map((item) => ({
-            id: String(item.id),
-            product_name: item.product_name.trim(),
-            quantity: item.quantity,
-            unit_price: item.unit_price,
-          })),
-        }),
-      },
-    );
-
-    const result = await response.json();
-
-    if (response.status === 401) {
-      router.replace(
-        `/staff/login?next=${encodeURIComponent(
-          `/seller/customers/${registrationId}`,
-        )}`,
       );
+
+      const result =
+        await response.json();
+
+      if (response.status === 401) {
+        router.replace(
+          `/staff/login?next=${encodeURIComponent(
+            `/seller/customers/${registrationId}`,
+          )}`,
+        );
+
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          result.error ||
+            "Could not verify this purchase.",
+        );
+      }
+
+      if (result.registration) {
+        setRegistration(
+          result.registration as SellerRegistration,
+        );
+      }
+
+      setVerificationMode("none");
+
+      setActionSuccess(
+        "Purchase verified successfully.",
+      );
+
+      router.refresh();
+    } catch (verifyError) {
+      setActionError(
+        verifyError instanceof Error
+          ? verifyError.message
+          : "Could not verify this purchase.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRejectClaim() {
+    if (saving) return;
+
+    if (!rejectionReason) {
+      setActionError(
+        "Please select a rejection reason.",
+      );
+
       return;
     }
 
-    if (!response.ok) {
-      throw new Error(
-        result.error || "Could not verify this purchase.",
-      );
-    }
+    setSaving(true);
+    setActionError("");
+    setActionSuccess("");
 
-    if (result.registration) {
-      setRegistration(result.registration as SellerRegistration);
-    }
+    try {
+      const response = await fetch(
+        `/api/seller/customers/${encodeURIComponent(
+          registrationId,
+        )}`,
+        {
+          method: "POST",
 
-    setActionSuccess("Purchase verified successfully.");
-    setVerificationMode("none");
+          headers: {
+            "Content-Type":
+              "application/json",
+          },
 
-    router.refresh();
-  } catch (error) {
-    setActionError(
-      error instanceof Error
-        ? error.message
-        : "Could not verify this purchase.",
-    );
-  } finally {
-    setSaving(false);
-  }
-}
+          body: JSON.stringify({
+            action: "reject",
 
-async function handleRejectClaim() {
-  if (saving) return;
+            rejection_reason:
+              rejectionReason,
 
-  if (!rejectionReason) {
-    setActionError("Please select a rejection reason.");
-    return;
-  }
-
-  setSaving(true);
-  setActionError("");
-  setActionSuccess("");
-
-  try {
-    const response = await fetch(
-      `/api/seller/customers/${encodeURIComponent(registrationId)}`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+            seller_note:
+              sellerNote.trim(),
+          }),
         },
-        body: JSON.stringify({
-          action: "reject",
-          rejection_reason: rejectionReason,
-          seller_note: sellerNote.trim(),
-        }),
-      },
-    );
-
-    const result = await response.json();
-
-    if (response.status === 401) {
-      router.replace(
-        `/staff/login?next=${encodeURIComponent(
-          `/seller/customers/${registrationId}`,
-        )}`,
       );
-      return;
-    }
 
-    if (!response.ok) {
-      throw new Error(
-        result.error || "Could not reject this claim.",
+      const result =
+        await response.json();
+
+      if (response.status === 401) {
+        router.replace(
+          `/staff/login?next=${encodeURIComponent(
+            `/seller/customers/${registrationId}`,
+          )}`,
+        );
+
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          result.error ||
+            "Could not reject this claim.",
+        );
+      }
+
+      if (result.registration) {
+        setRegistration(
+          result.registration as SellerRegistration,
+        );
+      }
+
+      setVerificationMode("none");
+
+      setActionSuccess(
+        "Customer claim rejected.",
       );
+
+      router.refresh();
+    } catch (rejectError) {
+      setActionError(
+        rejectError instanceof Error
+          ? rejectError.message
+          : "Could not reject this claim.",
+      );
+    } finally {
+      setSaving(false);
     }
-
-    if (result.registration) {
-      setRegistration(result.registration as SellerRegistration);
-    }
-
-    setActionSuccess("Customer claim rejected.");
-    setVerificationMode("none");
-
-    router.refresh();
-  } catch (error) {
-    setActionError(
-      error instanceof Error
-        ? error.message
-        : "Could not reject this claim.",
-    );
-  } finally {
-    setSaving(false);
   }
-}
-async function handleGenerateBill() {
-  if (generatingBill) return;
 
-  setGeneratingBill(true);
-  setBillError("");
+  async function handleGenerateBill() {
+    if (generatingBill) return;
 
-  try {
-    const response = await fetch(
-      `/api/seller/customers/${encodeURIComponent(
-        registrationId,
-      )}/bill`,
-      {
-        method: "POST",
-      },
-    );
+    setGeneratingBill(true);
+    setBillError("");
 
-    const result = await response.json();
-
-    if (response.status === 401) {
-      router.replace(
-        `/staff/login?next=${encodeURIComponent(
-          `/seller/customers/${registrationId}`,
-        )}`,
+    try {
+      const response = await fetch(
+        `/api/seller/customers/${encodeURIComponent(
+          registrationId,
+        )}/bill`,
+        {
+          method: "POST",
+        },
       );
-      return;
-    }
 
-    if (!response.ok) {
-      throw new Error(
-        result.error || "Could not generate bill.",
+      const result =
+        await response.json();
+
+      if (response.status === 401) {
+        router.replace(
+          `/staff/login?next=${encodeURIComponent(
+            `/seller/customers/${registrationId}`,
+          )}`,
+        );
+
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          result.error ||
+            "Could not generate bill.",
+        );
+      }
+
+      if (result.registration) {
+        setRegistration(
+          result.registration as SellerRegistration,
+        );
+      }
+
+      if (result.billUrl) {
+        router.push(
+          result.billUrl,
+        );
+      }
+    } catch (billGenerationError) {
+      setBillError(
+        billGenerationError instanceof
+          Error
+          ? billGenerationError.message
+          : "Could not generate bill.",
       );
+    } finally {
+      setGeneratingBill(false);
     }
-
-    if (result.registration) {
-      setRegistration(
-        result.registration as SellerRegistration,
-      );
-    }
-
-    if (result.billUrl) {
-      router.push(result.billUrl);
-    }
-  } catch (error) {
-    setBillError(
-      error instanceof Error
-        ? error.message
-        : "Could not generate bill.",
-    );
-  } finally {
-    setGeneratingBill(false);
   }
-}
+
   return (
     <main className="min-h-[calc(100vh-140px)] bg-[#f3f4f2] px-5 py-8 sm:py-12">
       <div className="mx-auto max-w-4xl">
+
         <Link
           href="/seller"
           className="mb-5 inline-flex items-center gap-2 text-sm font-bold text-gray-600 transition-colors hover:text-orange-700"
         >
-          <ArrowLeft size={17} aria-hidden="true" />
+          <ArrowLeft
+            size={17}
+            aria-hidden="true"
+          />
+
           Back to Seller Dashboard
         </Link>
 
         <section className="overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-xl">
+
           <div className="bg-[#20252b] px-6 py-7 text-white sm:px-9">
+
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-orange-300">
               KRISHNA BUILDING MATERIAL
             </p>
 
             <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">
-              Customer Registration
+              Customer Purchase
             </h1>
 
             <p className="mt-1 text-sm text-gray-300">
-              Seller purchase verification
+              Review and verify the
+              customer&apos;s purchase.
             </p>
+
           </div>
 
           {loading ? (
-            <div
-              role="status"
-              className="grid min-h-64 place-items-center p-8 text-sm font-medium text-gray-500"
-            >
+            <div className="grid min-h-64 place-items-center p-8 text-sm font-medium text-gray-500">
               <span className="flex items-center gap-3">
                 <span className="size-5 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
                 Loading customer details...
@@ -493,54 +629,66 @@ async function handleGenerateBill() {
                 role="alert"
                 className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700"
               >
-                <p className="font-bold">Customer details unavailable</p>
-                <p className="mt-1">{error}</p>
+                <p className="font-bold">
+                  Customer details
+                  unavailable
+                </p>
+
+                <p className="mt-1">
+                  {error}
+                </p>
               </div>
             </div>
           ) : registration ? (
             <div className="p-6 sm:p-9">
+
+              {/* CUSTOMER */}
+
               <div className="mb-7 flex flex-wrap items-start justify-between gap-4">
+
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
                     Customer
                   </p>
 
                   <h2 className="mt-1 text-2xl font-extrabold text-[#20252b]">
-                    {registration.name || "Name not provided"}
+                    {registration.name ||
+                      "Name not provided"}
                   </h2>
 
                   <p className="mt-1 text-sm text-gray-600">
-                    {customerTypeLabels[registration.customer_type] ||
-                      registration.customer_type ||
+                    {customerTypeLabels[
+                      registration
+                        .customer_type
+                    ] ||
+                      registration
+                        .customer_type ||
                       "Customer"}
                   </p>
                 </div>
 
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold ${
-                    registration.seller_notification_status === "unread"
-                      ? "bg-orange-100 text-orange-800"
-                      : "bg-green-100 text-green-800"
-                  }`}
-                >
-                  {registration.seller_notification_status === "unread" ? (
-                    <Clock3 size={14} aria-hidden="true" />
-                  ) : (
-                    <Check size={14} aria-hidden="true" />
-                  )}
-
-                  Notification{" "}
-                  {readable(registration.seller_notification_status)}
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-3 py-1.5 text-xs font-bold text-green-800">
+                  <Check
+                    size={14}
+                    aria-hidden="true"
+                  />
+                  Notification Read
                 </span>
+
               </div>
 
+              {/* DETAILS */}
+
               <div className="grid gap-4 sm:grid-cols-2">
+
                 <DetailCard label="Mobile number">
                   <a
                     href={`tel:${registration.phone}`}
                     className="text-orange-700 hover:underline"
                   >
-                    +91 {registration.phone}{" "}
+                    +91{" "}
+                    {registration.phone}{" "}
+
                     <ExternalLink
                       className="inline"
                       size={13}
@@ -550,81 +698,85 @@ async function handleGenerateBill() {
                 </DetailCard>
 
                 <DetailCard label="Claimed purchase amount">
-                  {registration.purchase_amount === null
-                    ? "Not available"
-                    : inr.format(registration.purchase_amount)}
+                  {purchaseAmount !== null
+                    ? inr.format(
+                        purchaseAmount,
+                      )
+                    : "Not available"}
                 </DetailCard>
 
                 <DetailCard label="Potential reward">
-  {coupon
-    ? registration.seller_status === "pending"
-      ? `${inr.format(coupon.rewardAmount)} · Pending verification`
-      : inr.format(coupon.rewardAmount)
-    : "Not available"}
-</DetailCard>
-{registration.seller_status === "verified" && (
-  <>
-    <DetailCard label="Verified purchase amount">
-      {registration.verified_purchase_amount != null
-        ? inr.format(registration.verified_purchase_amount)
-        : "Not available"}
-    </DetailCard>
-
-    <DetailCard label="Confirmed reward">
-      {registration.confirmed_coupon_value != null
-        ? inr.format(registration.confirmed_coupon_value)
-        : "Not available"}
-    </DetailCard>
-  </>
-)}
+                  {eligibleCoupon
+                    ? registration
+                        .seller_status ===
+                      "pending"
+                      ? `${inr.format(
+                          eligibleCoupon.rewardAmount,
+                        )} · Pending verification`
+                      : inr.format(
+                          eligibleCoupon.rewardAmount,
+                        )
+                    : "No reward"}
+                </DetailCard>
 
                 <DetailCard label="WhatsApp consent">
-                  {registration.whatsapp_consent ? "Given" : "Not given"}
+                  {registration
+                    .whatsapp_consent
+                    ? "Given"
+                    : "Not given"}
                 </DetailCard>
 
                 <DetailCard label="Seller status">
-                  {readable(registration.seller_status)}
-                </DetailCard>
-
-                <DetailCard label="Amount status">
-                  {readable(registration.amount_status)}
-                </DetailCard>
-
-                <DetailCard label="Bill status">
-                  {readable(registration.bill_status)}
+                  {readable(
+                    registration.seller_status,
+                  )}
                 </DetailCard>
 
                 <DetailCard label="Coupon status">
-                  {readable(registration.coupon_status)}
+                  {readable(
+                    registration.coupon_status,
+                  )}
                 </DetailCard>
 
                 <DetailCard label="Submitted">
-                  {formatDate(registration.created_at)}
+                  {formatDate(
+                    registration.created_at,
+                  )}
                 </DetailCard>
 
-                <DetailCard label="Registration / reference ID">
+                <DetailCard label="Reference ID">
                   <span className="break-all font-mono text-sm">
                     {registration.id}
                   </span>
                 </DetailCard>
-              </div>
-              {actionSuccess && (
-  <div className="mt-6 rounded-xl border border-green-200 bg-green-50 p-4 text-sm font-bold text-green-800">
-    {actionSuccess}
-  </div>
-)}
 
-{actionError && (
-  <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">
-    {actionError}
-  </div>
-)}
+              </div>
+
+              {/* SUCCESS / ERROR */}
+
+              {actionSuccess && (
+                <div className="mt-6 rounded-xl border border-green-200 bg-green-50 p-4 text-sm font-bold text-green-800">
+                  {actionSuccess}
+                </div>
+              )}
+
+              {actionError && (
+                <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">
+                  {actionError}
+                </div>
+              )}
+
               {/* PURCHASE VERIFICATION */}
 
               <section className="mt-8 rounded-3xl border border-gray-200 bg-gray-50 p-5 sm:p-7">
+
                 <div className="flex items-start gap-3">
+
                   <div className="rounded-xl bg-orange-100 p-2 text-orange-700">
-                    <ShieldCheck size={22} />
+                    <ShieldCheck
+                      size={22}
+                      aria-hidden="true"
+                    />
                   </div>
 
                   <div>
@@ -633,480 +785,583 @@ async function handleGenerateBill() {
                     </h3>
 
                     <p className="mt-1 text-sm text-gray-600">
-                      Verify the actual purchase before approving the
-                      customer&apos;s KBM reward.
+                      Confirm the items
+                      purchased before
+                      approving the customer
+                      reward.
                     </p>
                   </div>
+
                 </div>
-{billError && (
-  <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">
-    {billError}
-  </div>
-)}
 
-<div className="mt-6">
-  {registration.bill_status === "generated" &&
-  registration.bill_number ? (
-    <button
-      type="button"
-      onClick={() =>
-        router.push(
-          `/seller/customers/${encodeURIComponent(
-            registration.id,
-          )}/bill`,
-        )
-      }
-      className="w-full rounded-xl bg-[#20252b] px-5 py-3.5 font-extrabold text-white hover:bg-black"
-    >
-      View KBM Bill · {registration.bill_number}
-    </button>
-  ) : (
-    <button
-      type="button"
-      onClick={handleGenerateBill}
-      disabled={generatingBill}
-      className="w-full rounded-xl bg-orange-600 px-5 py-3.5 font-extrabold text-white hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      {generatingBill
-        ? "Generating Bill..."
-        : "Generate KBM Bill"}
-    </button>
-  )}
-</div>
-                {verificationMode === "none" &&
-  registration.seller_status === "pending" && (
-                  <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                    <button
-                      type="button"
-                      onClick={() => setVerificationMode("verify")}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 font-bold text-white transition hover:bg-orange-700"
-                    >
-                      <ShieldCheck size={18} />
-                      Verify Purchase
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setVerificationMode("reject")}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-red-300 bg-white px-5 py-3 font-bold text-red-700 transition hover:bg-red-50"
-                    >
-                      <XCircle size={18} />
-                      Reject Claim
-                    </button>
+                {billError && (
+                  <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">
+                    {billError}
                   </div>
                 )}
-{registration.seller_status === "verified" && (
-  <div className="mt-6">
-    <div className="rounded-2xl border border-green-200 bg-green-50 p-5">
-      <div className="flex items-center gap-3">
-        <div className="rounded-full bg-green-100 p-2 text-green-700">
-          <Check size={20} />
-        </div>
 
-        <div>
-          <p className="font-extrabold text-green-900">
-            Purchase Verified
-          </p>
+                {/* PENDING ACTIONS */}
 
-          <p className="mt-1 text-sm text-green-800">
-            This purchase has been verified by the KBM seller.
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl bg-white p-4">
-          <p className="text-xs font-bold uppercase text-gray-500">
-            Verified Amount
-          </p>
-
-          <p className="mt-2 text-xl font-extrabold text-[#20252b]">
-            {registration.verified_purchase_amount != null
-              ? inr.format(registration.verified_purchase_amount)
-              : "Not available"}
-          </p>
-        </div>
-
-        <div className="rounded-xl bg-white p-4">
-          <p className="text-xs font-bold uppercase text-gray-500">
-            Confirmed KBM Reward
-          </p>
-
-          <p className="mt-2 text-xl font-extrabold text-orange-600">
-            {registration.confirmed_coupon_value != null
-              ? inr.format(registration.confirmed_coupon_value)
-              : "Not available"}
-          </p>
-        </div>
-      </div>
-    </div>
-
-    {registration.verified_items &&
-      registration.verified_items.length > 0 && (
-        <div className="mt-5">
-          <h4 className="font-extrabold text-[#20252b]">
-            Purchased Items
-          </h4>
-
-          <div className="mt-3 space-y-3">
-            {registration.verified_items.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4 sm:flex-row sm:items-center"
-              >
-                <div>
-                  <p className="font-bold text-[#20252b]">
-                    {item.product_name}
-                  </p>
-
-                  <p className="mt-1 text-sm text-gray-500">
-                    {item.quantity} × {inr.format(item.unit_price)}
-                  </p>
-                </div>
-
-                <p className="font-extrabold text-[#20252b]">
-                  {inr.format(item.line_total)}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-  </div>
-)}
-{registration.seller_status === "rejected" && (
-  <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-5">
-    <div className="flex items-center gap-3">
-      <XCircle size={22} className="text-red-700" />
-
-      <div>
-        <p className="font-extrabold text-red-900">
-          Customer Claim Rejected
-        </p>
-
-        <p className="mt-1 text-sm text-red-800">
-          This purchase claim was not approved by the seller.
-        </p>
-      </div>
-    </div>
-
-    <div className="mt-5 rounded-xl bg-white p-4">
-      <p className="text-xs font-bold uppercase text-gray-500">
-        Rejection Reason
-      </p>
-
-      <p className="mt-2 font-bold text-[#20252b]">
-        {registration.rejection_reason
-          ? readable(registration.rejection_reason)
-          : "Not provided"}
-      </p>
-    </div>
-
-    {registration.seller_note && (
-      <div className="mt-3 rounded-xl bg-white p-4">
-        <p className="text-xs font-bold uppercase text-gray-500">
-          Internal Seller Note
-        </p>
-
-        <p className="mt-2 text-sm font-medium text-[#20252b]">
-          {registration.seller_note}
-        </p>
-      </div>
-    )}
-  </div>
-)}
-                {/* VERIFY MODE */}
-
-                {verificationMode === "verify" && (
-                  <div className="mt-7">
-                    <div className="flex items-center justify-between">
-                      <h4 className="font-extrabold text-[#20252b]">
-                        Purchased Items
-                      </h4>
+                {registration
+                  .seller_status ===
+                  "pending" &&
+                  verificationMode ===
+                    "none" && (
+                    <div className="mt-6 grid gap-3 sm:grid-cols-2">
 
                       <button
                         type="button"
-                        onClick={() => setVerificationMode("none")}
-                        className="text-sm font-bold text-gray-500 hover:text-gray-800"
+                        onClick={() => {
+                          setActionError("");
+                          setActionSuccess("");
+                          setVerificationMode(
+                            "verify",
+                          );
+                        }}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 font-bold text-white transition hover:bg-orange-700"
                       >
-                        Cancel
+                        <ShieldCheck
+                          size={18}
+                        />
+
+                        Verify Purchase
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionError("");
+                          setActionSuccess("");
+                          setVerificationMode(
+                            "reject",
+                          );
+                        }}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-300 bg-white px-5 py-3 font-bold text-red-700 transition hover:bg-red-50"
+                      >
+                        <XCircle
+                          size={18}
+                        />
+
+                        Reject Claim
+                      </button>
+
                     </div>
+                  )}
 
-                    <div className="mt-4 space-y-4">
-                      {items.map((item) => {
-                        const lineTotal =
-                          item.quantity * item.unit_price;
+                {/* VERIFY */}
 
-                        return (
-                          <div
-                            key={item.id}
-                            className="rounded-2xl border border-gray-200 bg-white p-4"
-                          >
-                            <div className="grid gap-4 sm:grid-cols-12">
-                              <div className="sm:col-span-5">
+                {registration
+                  .seller_status ===
+                  "pending" &&
+                  verificationMode ===
+                    "verify" && (
+                    <div className="mt-7">
+
+                      <div className="flex items-center justify-between gap-4">
+                        <h4 className="font-extrabold text-[#20252b]">
+                          Purchased Items
+                        </h4>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVerificationMode(
+                              "none",
+                            )
+                          }
+                          className="text-sm font-bold text-gray-500 hover:text-gray-800"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+
+                      <p className="mt-2 text-sm text-gray-600">
+                        Enter only the names
+                        of the products
+                        purchased by the
+                        customer.
+                      </p>
+
+                      <div className="mt-5 space-y-3">
+
+                        {items.map(
+                          (item, index) => (
+                            <div
+                              key={item.id}
+                              className="flex items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4"
+                            >
+                              <div className="flex-1">
+
                                 <label className="text-xs font-bold uppercase tracking-wide text-gray-500">
-                                  Product
+                                  Item{" "}
+                                  {index + 1}
                                 </label>
 
                                 <input
                                   type="text"
-                                  value={item.product_name}
-                                  onChange={(event) =>
+                                  value={
+                                    item.product_name
+                                  }
+                                  onChange={(
+                                    event,
+                                  ) =>
                                     updateItem(
                                       item.id,
-                                      "product_name",
-                                      event.target.value,
+                                      event
+                                        .target
+                                        .value,
                                     )
                                   }
                                   placeholder="e.g. Cement"
-                                  className="mt-2 w-full rounded-xl border border-gray-300 px-3 py-2.5 outline-none focus:border-orange-500"
+                                  className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-orange-500"
                                 />
+
                               </div>
 
-                              <div className="sm:col-span-2">
-                                <label className="text-xs font-bold uppercase tracking-wide text-gray-500">
-                                  Qty
-                                </label>
-
-                                <input
-                                  type="number"
-                                  min="1"
-                                  value={item.quantity}
-                                  onChange={(event) =>
-                                    updateItem(
-                                      item.id,
-                                      "quantity",
-                                      Math.max(
-                                        1,
-                                        Number(event.target.value),
-                                      ),
-                                    )
-                                  }
-                                  className="mt-2 w-full rounded-xl border border-gray-300 px-3 py-2.5 outline-none focus:border-orange-500"
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  removeItem(
+                                    item.id,
+                                  )
+                                }
+                                disabled={
+                                  items.length ===
+                                  1
+                                }
+                                className="mt-6 rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-30"
+                                aria-label="Remove item"
+                              >
+                                <Trash2
+                                  size={18}
                                 />
-                              </div>
+                              </button>
 
-                              <div className="sm:col-span-3">
-                                <label className="text-xs font-bold uppercase tracking-wide text-gray-500">
-                                  Unit Price
-                                </label>
-
-                                <input
-                                  type="number"
-                                  min="0"
-                                  value={item.unit_price}
-                                  onChange={(event) =>
-                                    updateItem(
-                                      item.id,
-                                      "unit_price",
-                                      Math.max(
-                                        0,
-                                        Number(event.target.value),
-                                      ),
-                                    )
-                                  }
-                                  className="mt-2 w-full rounded-xl border border-gray-300 px-3 py-2.5 outline-none focus:border-orange-500"
-                                />
-                              </div>
-
-                              <div className="flex items-end justify-between gap-2 sm:col-span-2">
-                                <div>
-                                  <p className="text-xs font-bold uppercase tracking-wide text-gray-500">
-                                    Total
-                                  </p>
-
-                                  <p className="mt-3 font-extrabold text-[#20252b]">
-                                    {inr.format(lineTotal)}
-                                  </p>
-                                </div>
-
-                                <button
-                                  type="button"
-                                  onClick={() => removeItem(item.id)}
-                                  disabled={items.length === 1}
-                                  className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-30"
-                                  aria-label="Remove item"
-                                >
-                                  <Trash2 size={17} />
-                                </button>
-                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                          ),
+                        )}
 
-                    <button
-                      type="button"
-                      onClick={addItem}
-                      className="mt-4 inline-flex items-center gap-2 rounded-xl border border-orange-300 bg-orange-50 px-4 py-2.5 text-sm font-bold text-orange-800 hover:bg-orange-100"
-                    >
-                      <Plus size={17} />
-                      Add Item
-                    </button>
-
-                    <div className="mt-6 rounded-2xl bg-[#20252b] p-5 text-white">
-                      <div className="flex justify-between gap-4">
-                        <span className="text-gray-300">
-                          Customer claimed
-                        </span>
-
-                        <strong>
-                          {registration.purchase_amount === null
-                            ? "N/A"
-                            : inr.format(
-                                registration.purchase_amount,
-                              )}
-                        </strong>
-                      </div>
-
-                      <div className="mt-3 flex justify-between gap-4">
-                        <span className="text-gray-300">
-                          Calculated items total
-                        </span>
-
-                        <strong>
-                          {inr.format(calculatedTotal)}
-                        </strong>
                       </div>
 
                       <button
                         type="button"
-                        onClick={useCalculatedTotal}
-                        className="mt-4 text-sm font-bold text-orange-300 hover:text-orange-200"
+                        onClick={addItem}
+                        className="mt-4 inline-flex items-center gap-2 rounded-xl border border-orange-300 bg-orange-50 px-4 py-2.5 text-sm font-bold text-orange-800 hover:bg-orange-100"
                       >
-                        Use calculated total as verified amount
+                        <Plus size={17} />
+
+                        Add Another Item
                       </button>
 
-                      <div className="mt-5">
-                        <label className="text-xs font-bold uppercase tracking-wide text-gray-300">
-                          Final Verified Amount
-                        </label>
+                      {/* SUMMARY */}
 
-                        <input
-                          type="number"
-                          min="0"
-                          value={finalAmount}
-                          onChange={(event) =>
-                            setFinalAmount(
-                              Math.max(
-                                0,
-                                Number(event.target.value),
-                              ),
+                      <div className="mt-6 rounded-2xl bg-[#20252b] p-5 text-white">
+
+                        <div className="flex items-center justify-between gap-4">
+                          <span className="text-gray-300">
+                            Customer Purchase
+                          </span>
+
+                          <strong>
+                            {purchaseAmount !==
+                            null
+                              ? inr.format(
+                                  purchaseAmount,
+                                )
+                              : "N/A"}
+                          </strong>
+                        </div>
+
+                        <div className="mt-4 flex items-center justify-between gap-4 border-t border-gray-700 pt-4">
+
+                          <span>
+                            Confirmed Reward
+                          </span>
+
+                          <strong className="text-orange-300">
+                            {eligibleCoupon
+                              ? inr.format(
+                                  eligibleCoupon.rewardAmount,
+                                )
+                              : "No reward"}
+                          </strong>
+
+                        </div>
+
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={
+                          handleVerifyPurchase
+                        }
+                        disabled={
+                          saving ||
+                          items.some(
+                            (item) =>
+                              !item.product_name.trim(),
+                          )
+                        }
+                        className="mt-5 w-full rounded-xl bg-green-700 px-5 py-3.5 font-extrabold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {saving
+                          ? "Approving..."
+                          : "Approve Purchase"}
+                      </button>
+
+                    </div>
+                  )}
+
+                {/* REJECT */}
+
+                {registration
+                  .seller_status ===
+                  "pending" &&
+                  verificationMode ===
+                    "reject" && (
+                    <div className="mt-7">
+
+                      <div className="flex items-center justify-between">
+
+                        <h4 className="font-extrabold text-red-800">
+                          Reject Customer
+                          Claim
+                        </h4>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVerificationMode(
+                              "none",
                             )
                           }
-                          className="mt-2 w-full rounded-xl border border-gray-600 bg-white px-4 py-3 text-lg font-extrabold text-[#20252b] outline-none focus:border-orange-500"
-                        />
+                          className="text-sm font-bold text-gray-500 hover:text-gray-800"
+                        >
+                          Cancel
+                        </button>
+
                       </div>
 
-                      <div className="mt-5 flex justify-between border-t border-gray-600 pt-4">
-                        <span>Confirmed reward</span>
+                      <label className="mt-5 block text-sm font-bold text-gray-700">
+                        Rejection reason
+                      </label>
 
-                        <strong className="text-orange-300">
-                          {verifiedCoupon
-                            ? inr.format(
-                                verifiedCoupon.rewardAmount,
-                              )
-                            : "Not available"}
-                        </strong>
-                      </div>
-                    </div>
+                      <select
+                        value={
+                          rejectionReason
+                        }
+                        onChange={(event) =>
+                          setRejectionReason(
+                            event.target.value,
+                          )
+                        }
+                        className="mt-2 w-full rounded-xl border border-gray-300 bg-white px-4 py-3 outline-none focus:border-red-500"
+                      >
+                        <option value="">
+                          Select a reason
+                        </option>
 
-                    <button
-                      type="button"
-                      onClick={handleVerifyPurchase}
-                      disabled={
-                        saving ||
-                        finalAmount <= 0 ||
-                        items.some(
-                          (item) =>
-                            !item.product_name.trim() ||
-                            item.quantity <= 0 ||
-                            item.unit_price < 0,
-                        )
-                      }
-                      className="mt-5 w-full rounded-xl bg-green-700 px-5 py-3.5 font-extrabold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      {saving ? "Saving..." : "Confirm Verified Purchase"}
-                    </button>
-                  </div>
-                )}
+                        <option value="incorrect_amount">
+                          Incorrect amount
+                        </option>
 
-                {/* REJECT MODE */}
+                        <option value="purchase_not_verified">
+                          Purchase could not
+                          be verified
+                        </option>
 
-                {verificationMode === "reject" && (
-                  <div className="mt-7">
-                    <div className="flex items-center justify-between">
-                      <h4 className="font-extrabold text-red-800">
-                        Reject Customer Claim
-                      </h4>
+                        <option value="duplicate_submission">
+                          Duplicate submission
+                        </option>
+
+                        <option value="no_purchase">
+                          Customer did not make
+                          purchase
+                        </option>
+
+                        <option value="other">
+                          Other
+                        </option>
+                      </select>
+
+                      <label className="mt-5 block text-sm font-bold text-gray-700">
+                        Seller note
+                        (optional)
+                      </label>
+
+                      <textarea
+                        value={sellerNote}
+                        onChange={(event) =>
+                          setSellerNote(
+                            event.target.value,
+                          )
+                        }
+                        rows={3}
+                        placeholder="Add an internal note..."
+                        className="mt-2 w-full resize-none rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-red-500"
+                      />
 
                       <button
                         type="button"
-                        onClick={() => setVerificationMode("none")}
-                        className="text-sm font-bold text-gray-500 hover:text-gray-800"
+                        onClick={
+                          handleRejectClaim
+                        }
+                        disabled={
+                          saving ||
+                          !rejectionReason
+                        }
+                        className="mt-5 w-full rounded-xl bg-red-700 px-5 py-3.5 font-extrabold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        Cancel
+                        {saving
+                          ? "Saving..."
+                          : "Confirm Rejection"}
                       </button>
+
                     </div>
+                  )}
 
-                    <label className="mt-5 block text-sm font-bold text-gray-700">
-                      Rejection reason
-                    </label>
+                {/* VERIFIED */}
 
-                    <select
-                      value={rejectionReason}
-                      onChange={(event) =>
-                        setRejectionReason(event.target.value)
-                      }
-                      className="mt-2 w-full rounded-xl border border-gray-300 bg-white px-4 py-3 outline-none focus:border-red-500"
-                    >
-                      <option value="">Select a reason</option>
-                      <option value="incorrect_amount">
-                        Incorrect amount
-                      </option>
-                      <option value="purchase_not_verified">
-                        Purchase could not be verified
-                      </option>
-                      <option value="duplicate_submission">
-                        Duplicate submission
-                      </option>
-                      <option value="no_purchase">
-                        Customer did not make purchase
-                      </option>
-                      <option value="other">Other</option>
-                    </select>
+                {registration
+                  .seller_status ===
+                  "verified" && (
+                    <div className="mt-6">
 
-                    <label className="mt-5 block text-sm font-bold text-gray-700">
-                      Seller note (optional)
-                    </label>
+                      <div className="rounded-2xl border border-green-200 bg-green-50 p-5">
 
-                    <textarea
-                      value={sellerNote}
-                      onChange={(event) =>
-                        setSellerNote(event.target.value)
-                      }
-                      rows={3}
-                      placeholder="Add an internal note..."
-                      className="mt-2 w-full resize-none rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-red-500"
-                    />
+                        <div className="flex items-center gap-3">
 
-                    <button
-                      type="button"
-                      onClick={handleRejectClaim}
-                      disabled={saving || !rejectionReason}
-                      className="mt-5 w-full rounded-xl bg-red-700 px-5 py-3.5 font-extrabold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      {saving ? "Saving..." : "Confirm Rejection"}
-                    </button>
+                          <div className="rounded-full bg-green-100 p-2 text-green-700">
+                            <Check
+                              size={20}
+                            />
+                          </div>
 
-                    
-                  </div>
-                )}
+                          <div>
+                            <p className="font-extrabold text-green-900">
+                              Purchase Verified
+                            </p>
+
+                            <p className="mt-1 text-sm text-green-800">
+                              Customer purchase
+                              and reward have been
+                              approved.
+                            </p>
+                          </div>
+
+                        </div>
+
+                        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+
+                          <div className="rounded-xl bg-white p-4">
+                            <p className="text-xs font-bold uppercase text-gray-500">
+                              Verified Amount
+                            </p>
+
+                            <p className="mt-2 text-xl font-extrabold text-[#20252b]">
+                              {registration
+                                .verified_purchase_amount !=
+                              null
+                                ? inr.format(
+                                    registration
+                                      .verified_purchase_amount,
+                                  )
+                                : "Not available"}
+                            </p>
+                          </div>
+
+                          <div className="rounded-xl bg-white p-4">
+                            <p className="text-xs font-bold uppercase text-gray-500">
+                              Confirmed Reward
+                            </p>
+
+                            <p className="mt-2 text-xl font-extrabold text-orange-600">
+                              {registration
+                                .confirmed_coupon_value !=
+                              null
+                                ? inr.format(
+                                    registration
+                                      .confirmed_coupon_value,
+                                  )
+                                : "No reward"}
+                            </p>
+                          </div>
+
+                        </div>
+
+                      </div>
+
+                      {registration
+                        .verified_items &&
+                        registration
+                          .verified_items
+                          .length >
+                          0 && (
+                          <div className="mt-5">
+
+                            <h4 className="font-extrabold text-[#20252b]">
+                              Purchased Items
+                            </h4>
+
+                            <div className="mt-3 space-y-2">
+
+                              {registration.verified_items.map(
+                                (
+                                  item,
+                                  index,
+                                ) => (
+                                  <div
+                                    key={
+                                      item.id
+                                    }
+                                    className="rounded-xl border border-gray-200 bg-white p-4"
+                                  >
+                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-400">
+                                      Item{" "}
+                                      {index +
+                                        1}
+                                    </p>
+
+                                    <p className="mt-1 font-bold text-[#20252b]">
+                                      {
+                                        item.product_name
+                                      }
+                                    </p>
+                                  </div>
+                                ),
+                              )}
+
+                            </div>
+
+                          </div>
+                        )}
+
+                      {/* BILL */}
+
+                      <div className="mt-6">
+
+                        {registration.bill_status ===
+                          "generated" ||
+                        registration.bill_status ===
+                          "sent" ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              router.push(
+                                `/seller/customers/${encodeURIComponent(
+                                  registration.id,
+                                )}/bill`,
+                              )
+                            }
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#20252b] px-5 py-3.5 font-extrabold text-white hover:bg-black"
+                          >
+                            <ReceiptText
+                              size={18}
+                            />
+
+                            View KBM Bill
+                            {registration.bill_number
+                              ? ` · ${registration.bill_number}`
+                              : ""}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={
+                              handleGenerateBill
+                            }
+                            disabled={
+                              generatingBill
+                            }
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3.5 font-extrabold text-white hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <ReceiptText
+                              size={18}
+                            />
+
+                            {generatingBill
+                              ? "Generating Bill..."
+                              : "Generate KBM Bill"}
+                          </button>
+                        )}
+
+                      </div>
+
+                    </div>
+                  )}
+
+                {/* REJECTED */}
+
+                {registration
+                  .seller_status ===
+                  "rejected" && (
+                    <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-5">
+
+                      <div className="flex items-center gap-3">
+
+                        <XCircle
+                          size={22}
+                          className="text-red-700"
+                        />
+
+                        <div>
+                          <p className="font-extrabold text-red-900">
+                            Customer Claim
+                            Rejected
+                          </p>
+
+                          <p className="mt-1 text-sm text-red-800">
+                            This purchase claim
+                            was not approved.
+                          </p>
+                        </div>
+
+                      </div>
+
+                      <div className="mt-5 rounded-xl bg-white p-4">
+
+                        <p className="text-xs font-bold uppercase text-gray-500">
+                          Rejection Reason
+                        </p>
+
+                        <p className="mt-2 font-bold text-[#20252b]">
+                          {registration
+                            .rejection_reason
+                            ? readable(
+                                registration
+                                  .rejection_reason,
+                              )
+                            : "Not provided"}
+                        </p>
+
+                      </div>
+
+                      {registration
+                        .seller_note && (
+                        <div className="mt-3 rounded-xl bg-white p-4">
+
+                          <p className="text-xs font-bold uppercase text-gray-500">
+                            Internal Seller Note
+                          </p>
+
+                          <p className="mt-2 text-sm font-medium text-[#20252b]">
+                            {
+                              registration
+                                .seller_note
+                            }
+                          </p>
+
+                        </div>
+                      )}
+
+                    </div>
+                  )}
+
               </section>
+
             </div>
           ) : null}
+
         </section>
       </div>
     </main>
@@ -1122,11 +1377,15 @@ function DetailCard({
 }) {
   return (
     <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
+
       <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
         {label}
       </p>
 
-      <p className="mt-2 font-bold text-[#20252b]">{children}</p>
+      <div className="mt-2 font-bold text-[#20252b]">
+        {children}
+      </div>
+
     </div>
   );
 }

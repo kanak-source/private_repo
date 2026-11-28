@@ -1,7 +1,4 @@
 import { NextResponse } from "next/server";
-import { FieldValue } from "firebase-admin/firestore";
-import { getFirebaseDb } from "@/lib/firebase/admin";
-import { createDemoSellerRegistration } from "@/lib/seller/demo-data";
 
 const customerTypes = [
   "first_time",
@@ -35,12 +32,14 @@ export async function POST(request: Request) {
 
   const body = payload as Record<string, unknown>;
 
+  // Name is intentionally optional.
   const name = String(body.name || "").trim();
+
   const phone = String(body.phone || "").trim();
 
   const customerType = String(
     body.customer_type || "",
-  );
+  ).trim();
 
   const purchaseAmount = body.purchase_amount;
 
@@ -49,21 +48,35 @@ export async function POST(request: Request) {
 
   const source = String(
     body.source || "qr_welcome",
-  );
+  ).trim();
 
-  // -----------------------------
-  // Validate Indian mobile number
-  // -----------------------------
+  // ---------------------------------------
+  // Optional name validation
+  // ---------------------------------------
+
+  if (name.length > 100) {
+    return NextResponse.json(
+      {
+        error:
+          "Name 100 characters se zyada nahi ho sakta.",
+      },
+      { status: 400 },
+    );
+  }
+
+  // ---------------------------------------
+  // Indian mobile validation
+  // ---------------------------------------
 
   const digits = phone.replace(/\D/g, "");
 
   const mobile =
-    digits.length === 12 && digits.startsWith("91")
+    digits.length === 12 &&
+    digits.startsWith("91")
       ? digits.slice(2)
       : digits;
 
   if (
-    !phone ||
     mobile.length !== 10 ||
     !/^[6-9]\d{9}$/.test(mobile)
   ) {
@@ -76,9 +89,9 @@ export async function POST(request: Request) {
     );
   }
 
-  // -----------------------------
-  // Validate customer type
-  // -----------------------------
+  // ---------------------------------------
+  // Customer type validation
+  // ---------------------------------------
 
   if (!customerTypes.includes(customerType)) {
     return NextResponse.json(
@@ -90,9 +103,9 @@ export async function POST(request: Request) {
     );
   }
 
-  // -----------------------------
-  // Validate purchase amount
-  // -----------------------------
+  // ---------------------------------------
+  // Purchase amount validation
+  // ---------------------------------------
 
   if (
     typeof purchaseAmount !== "number" ||
@@ -108,92 +121,85 @@ export async function POST(request: Request) {
     );
   }
 
-  // =====================================================
-  // LOCAL DEVELOPMENT MODE
-  // =====================================================
-  //
-  // Firebase is not required while developing locally.
-  // Registrations are stored persistently inside:
-  //
-  // data/demo-registrations.json
-  //
-  // =====================================================
-
-  if (process.env.NODE_ENV === "development") {
-    try {
-      const registration =
-        createDemoSellerRegistration({
-          name,
-          phone: mobile,
-          customer_type: customerType,
-          purchase_amount: purchaseAmount,
-          whatsapp_consent: whatsappConsent,
-          source,
-        });
-
-      return NextResponse.json({
-        ok: true,
-        id: registration.id,
-        local: true,
-      });
-    } catch (error) {
-      console.error(
-        "Local customer registration error:",
-        error,
-      );
-
-      return NextResponse.json(
-        {
-          error:
-            "Abhi details submit nahi ho pa rahi hain. Thodi der baad try karein.",
-        },
-        { status: 503 },
-      );
-    }
-  }
-
-  // =====================================================
-  // PRODUCTION FIREBASE MODE
-  // =====================================================
-
   try {
+    // Dynamic imports keep Firebase Admin isolated
+    // until this API actually needs it.
+    const { getFirebaseDb } =
+      await import("@/lib/firebase/admin");
+
+    const { FieldValue } =
+      await import("firebase-admin/firestore");
+
     const db = getFirebaseDb();
 
     const docRef = await db
       .collection("customer_registrations")
       .add({
         name,
+
         phone: mobile,
+
         customer_type: customerType,
+
         purchase_amount: purchaseAmount,
 
-        whatsapp_consent: whatsappConsent,
+        whatsapp_consent:
+          whatsappConsent,
 
-        consent_timestamp: whatsappConsent
-          ? FieldValue.serverTimestamp()
-          : null,
+        consent_timestamp:
+          whatsappConsent
+            ? FieldValue.serverTimestamp()
+            : null,
 
-        source,
+        source:
+          source || "qr_welcome",
+
+        // Customer's original claim is preserved.
+        claimed_purchase_amount:
+          purchaseAmount,
+
+        // Staff verification has not happened yet.
+        verified_purchase_amount: null,
+        verified_items: [],
+
+        confirmed_coupon_value: null,
+
+        seller_status: "pending",
+        amount_status: "pending",
+        coupon_status: "pending",
+        bill_status: "not_generated",
+
+        seller_notification_status:
+          "unread",
+
+        rejection_reason: null,
+        seller_note: null,
+
+        verified_at: null,
+        rejected_at: null,
+
+        bill_number: null,
+        bill_generated_at: null,
+        bill_file_name: null,
+        bill_sent_at: null,
 
         created_at:
           FieldValue.serverTimestamp(),
 
         updated_at:
           FieldValue.serverTimestamp(),
-
-        amount_status: "pending",
-        seller_status: "pending",
-        bill_status: "not_generated",
-        coupon_status: "pending",
-
-        seller_notification_status:
-          "unread",
       });
 
-    return NextResponse.json({
-      ok: true,
-      id: docRef.id,
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        id: docRef.id,
+        status: "pending",
+      },
+      {
+        status: 201,
+      },
+    );
   } catch (error) {
     console.error(
       "Firebase customer registration error:",
@@ -205,7 +211,9 @@ export async function POST(request: Request) {
         error:
           "Abhi details submit nahi ho pa rahi hain. Thodi der baad try karein.",
       },
-      { status: 503 },
+      {
+        status: 503,
+      },
     );
   }
 }

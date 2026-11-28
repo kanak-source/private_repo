@@ -10,6 +10,7 @@ type Props = {
   billNumber: string;
   verifiedAmount: number;
   rewardAmount: number;
+  publicBillToken: string;
 };
 
 const inr = new Intl.NumberFormat("en-IN", {
@@ -25,6 +26,7 @@ export default function WhatsAppBillButton({
   billNumber,
   verifiedAmount,
   rewardAmount,
+  publicBillToken,
 }: Props) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -36,6 +38,34 @@ export default function WhatsAppBillButton({
     setError("");
 
     try {
+        const billResponse = await fetch(
+  `/api/seller/customers/${encodeURIComponent(
+    registrationId,
+  )}/bill`,
+  {
+    method: "POST",
+  },
+);
+
+const billResult = await billResponse.json();
+
+if (!billResponse.ok) {
+  throw new Error(
+    billResult.error ||
+      "Could not prepare the customer bill.",
+  );
+}
+
+const resolvedPublicBillToken =
+  typeof billResult.publicBillToken === "string"
+    ? billResult.publicBillToken
+    : publicBillToken;
+
+if (!resolvedPublicBillToken) {
+  throw new Error(
+    "Customer bill link could not be created.",
+  );
+}
       const response = await fetch(
         `/api/seller/customers/${encodeURIComponent(
           registrationId,
@@ -55,21 +85,25 @@ export default function WhatsAppBillButton({
       }
 
       const cleanPhone = phone.replace(/\D/g, "");
-
+      const billUrl =
+  `${window.location.origin}/bill/${encodeURIComponent(
+    resolvedPublicBillToken,
+  )}`;
       const message = [
-        `Hello ${customerName || "Customer"},`,
-        "",
-        "Thank you for shopping with Krishna Building Material.",
-        "",
-        `Invoice: ${billNumber}`,
-        `Verified Purchase: ${inr.format(verifiedAmount)}`,
-        `KBM Reward: ${inr.format(rewardAmount)}`,
-        "",
-        "Your purchase has been successfully verified.",
-        "",
-        "Krishna Building Material",
-        "+91 7728869226",
-      ].join("\n");
+  `Hello ${customerName || "Customer"},`,
+  "",
+  "Thank you for shopping with Krishna Building Material.",
+  "",
+  `Invoice: ${billNumber}`,
+  `Verified Purchase: ${inr.format(verifiedAmount)}`,
+  `KBM Reward: ${inr.format(rewardAmount)}`,
+  "",
+  "View / Download your full bill:",
+  billUrl,
+  "",
+  "Krishna Building Material",
+  "+91 7728869226",
+].join("\n");
 
       const whatsappUrl =
         `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(

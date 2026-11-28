@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthorizedStaff } from "@/lib/auth/staff";
-import { isDevelopmentDemoStaff } from "@/lib/auth/demo-session";
-import { getDemoSellerRegistrations } from "@/lib/seller/demo-data";
 import type { SellerRegistration } from "@/lib/seller/types";
+
 
 function timestampToIso(value: unknown): string | null {
   if (
@@ -51,21 +50,7 @@ export async function GET() {
   //
   // ==================================================
 
-  if (isDevelopmentDemoStaff(staff)) {
-    return NextResponse.json(
-      {
-        registrations:
-          getDemoSellerRegistrations(),
-        demo: true,
-      },
-      {
-        headers: {
-          "Cache-Control":
-            "private, no-store, max-age=0",
-        },
-      },
-    );
-  }
+  
 
   // ==================================================
   // REAL FIREBASE SELLER

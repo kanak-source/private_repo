@@ -1,9 +1,11 @@
 export type VerifiedPurchaseItem = {
   id: string;
   product_name: string;
-  quantity: number;
-  unit_price: number;
-  line_total: number;
+
+  // Optional for backward compatibility with older records.
+  quantity?: number;
+  unit_price?: number;
+  line_total?: number;
 };
 
 export type SellerRegistration = {
@@ -30,7 +32,7 @@ export type SellerRegistration = {
   // Seller notification
   seller_notification_status: "unread" | "read";
 
-  // Phase 4 - Seller purchase verification
+  // Seller purchase verification
   verified_items?: VerifiedPurchaseItem[];
   verified_purchase_amount?: number | null;
   confirmed_coupon_value?: number | null;
@@ -43,9 +45,10 @@ export type SellerRegistration = {
   verified_at?: string | null;
   rejected_at?: string | null;
 
-  // Phase 7 - Bill
+  // Bill
   bill_number?: string | null;
   bill_generated_at?: string | null;
   bill_file_name?: string | null;
   bill_sent_at?: string | null;
+  bill_public_token?: string | null;
 };
