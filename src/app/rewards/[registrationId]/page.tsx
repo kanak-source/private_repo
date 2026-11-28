@@ -31,65 +31,6 @@ const inr = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 0,
 });
 
-type CouponRule = {
-  minAmount: number;
-  maxAmountExclusive: number | null;
-  rewardAmount: number;
-  active: boolean;
-};
-
-async function findPotentialReward(
-  amount: number,
-) {
-  const snapshot = await getFirebaseDb()
-    .collection("coupon_rules")
-    .get();
-
-  const rules: CouponRule[] =
-    snapshot.docs
-      .map((document) => {
-        const data = document.data();
-
-        return {
-          minAmount:
-            typeof data.minAmount ===
-            "number"
-              ? data.minAmount
-              : 0,
-
-          maxAmountExclusive:
-            typeof data.maxAmountExclusive ===
-            "number"
-              ? data.maxAmountExclusive
-              : null,
-
-          rewardAmount:
-            typeof data.rewardAmount ===
-            "number"
-              ? data.rewardAmount
-              : 0,
-
-          active:
-            data.active === true,
-        };
-      })
-      .filter((rule) => rule.active)
-      .sort(
-        (a, b) =>
-          a.minAmount - b.minAmount,
-      );
-
-  return (
-    rules.find(
-      (rule) =>
-        amount >= rule.minAmount &&
-        (rule.maxAmountExclusive === null ||
-          amount <
-            rule.maxAmountExclusive),
-    ) ?? null
-  );
-}
-
 export default async function RewardsPage({
   params,
 }: RewardsPageProps) {
@@ -161,20 +102,11 @@ export default async function RewardsPage({
       ? data.confirmed_coupon_value
       : null;
 
-  const potentialCoupon =
-    sellerStatus === "pending"
-      ? await findPotentialReward(
-          purchaseAmount,
-        )
-      : null;
-
   const rewardAmount =
-    sellerStatus === "verified"
-      ? confirmedReward ?? 0
-      : sellerStatus === "rejected"
-        ? 0
-        : potentialCoupon?.rewardAmount ??
-          0;
+  sellerStatus === "verified" &&
+  couponStatus === "approved"
+    ? confirmedReward ?? 0
+    : 0;
 
   const isVerified =
     sellerStatus === "verified" &&
@@ -183,9 +115,6 @@ export default async function RewardsPage({
   const isRejected =
     sellerStatus === "rejected" ||
     couponStatus === "rejected";
-
-  const isPending =
-    !isVerified && !isRejected;
 
   return (
     <>
@@ -288,34 +217,41 @@ export default async function RewardsPage({
 
               </div>
 
-              <div className="mt-6 flex items-end gap-2">
+              {isVerified ? (
+  <div className="mt-6 flex items-end gap-2">
+    <span className="text-3xl font-semibold text-orange-300">
+      ₹
+    </span>
 
-                <span className="text-3xl font-semibold text-orange-300">
-                  ₹
-                </span>
+    <span className="text-6xl font-extrabold tracking-tight sm:text-7xl">
+      {new Intl.NumberFormat("en-IN", {
+        maximumFractionDigits: 0,
+      }).format(rewardAmount)}
+    </span>
+  </div>
+) : isRejected ? (
+  <div className="mt-6">
+    <p className="text-3xl font-extrabold">
+      Reward Not Approved
+    </p>
+  </div>
+) : (
+  <div className="mt-6">
+    <p className="text-3xl font-extrabold">
+      Waiting for Verification
+    </p>
 
-                <span className="text-6xl font-extrabold tracking-tight sm:text-7xl">
+    <p className="mt-2 text-sm text-gray-300">
+      Your reward will be shown after the seller verifies your purchase.
+    </p>
+  </div>
+)}
 
-                  {new Intl.NumberFormat(
-                    "en-IN",
-                    {
-                      maximumFractionDigits: 0,
-                    },
-                  ).format(rewardAmount)}
-
-                </span>
-
-              </div>
-
-              <p className="mt-2 text-sm text-gray-300">
-
-                {isVerified
-                  ? "Confirmed KBM Reward"
-                  : isRejected
-                    ? "No reward approved"
-                    : "Potential KBM Reward"}
-
-              </p>
+              {isVerified && (
+  <p className="mt-2 text-sm text-gray-300">
+    Confirmed KBM Reward
+  </p>
+)}
 
             </div>
 
