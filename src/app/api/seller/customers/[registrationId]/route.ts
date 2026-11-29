@@ -408,6 +408,127 @@ export async function POST(
     const existingData =
       document.data() ?? {};
 
+
+    // ==========================================
+// QUICK APPROVE
+// No purchased item entry required.
+// Uses customer's submitted purchase amount.
+// ==========================================
+
+if (action === "quick_verify") {
+  const purchaseAmount =
+    typeof existingData.purchase_amount === "number" &&
+    Number.isFinite(existingData.purchase_amount)
+      ? existingData.purchase_amount
+      : null;
+
+  if (
+    purchaseAmount === null ||
+    purchaseAmount <= 0
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Customer purchase amount is invalid.",
+      },
+      { status: 400 },
+    );
+  }
+
+  if (
+    existingData.seller_status === "verified"
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "This customer is already verified.",
+      },
+      { status: 400 },
+    );
+  }
+
+  if (
+    existingData.seller_status === "rejected"
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "A rejected customer cannot be quick approved.",
+      },
+      { status: 400 },
+    );
+  }
+
+  const coupon =
+    await findEligibleCoupon(
+      purchaseAmount,
+    );
+
+  const confirmedReward =
+    coupon?.rewardAmount ?? 0;
+
+  await documentReference.update({
+    // Quick approval intentionally has no item list.
+    verified_items: [],
+
+    verified_purchase_amount:
+      purchaseAmount,
+
+    confirmed_coupon_value:
+      confirmedReward,
+
+    seller_status: "verified",
+
+    amount_status: "verified",
+
+    coupon_status:
+      confirmedReward > 0
+        ? "approved"
+        : "no_reward",
+
+    seller_notification_status:
+      "read",
+
+    seller_notification_read_at:
+      FieldValue.serverTimestamp(),
+
+    seller_notification_read_by:
+      staff.email,
+
+    verified_at:
+      FieldValue.serverTimestamp(),
+
+    updated_at:
+      FieldValue.serverTimestamp(),
+
+    quick_approved: true,
+
+    quick_approved_by:
+      staff.email,
+
+    quick_approved_at:
+      FieldValue.serverTimestamp(),
+  });
+
+  const updatedDocument =
+    await documentReference.get();
+
+  return NextResponse.json({
+    success: true,
+
+    registration:
+      mapRegistration(
+        updatedDocument.id,
+        updatedDocument.data() ?? {},
+      ),
+
+    // Later AiSensy automatic WhatsApp
+    // will be triggered from this same action.
+    whatsapp: {
+      status: "not_configured",
+    },
+  });
+}
     // ==========================================
     // APPROVE / VERIFY PURCHASE
     // ==========================================

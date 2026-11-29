@@ -120,18 +120,30 @@ export async function POST(
       );
     }
 
-    if (
-      !Array.isArray(data.verified_items) ||
-      data.verified_items.length === 0
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "At least one verified purchased item is required.",
-        },
-        { status: 400 },
-      );
-    }
+    const isQuickApproved =
+  data.quick_approved === true;
+
+const hasVerifiedItems =
+  Array.isArray(data.verified_items) &&
+  data.verified_items.length > 0;
+
+/*
+ * Detailed verification requires purchased items.
+ * Quick Approval is allowed to generate a bill
+ * without item-level details.
+ */
+if (
+  !isQuickApproved &&
+  !hasVerifiedItems
+) {
+  return NextResponse.json(
+    {
+      error:
+        "At least one verified purchased item is required.",
+    },
+    { status: 400 },
+  );
+}
 
     /*
      * Reuse the existing bill number if the bill

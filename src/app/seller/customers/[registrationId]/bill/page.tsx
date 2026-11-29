@@ -443,10 +443,16 @@ export default async function BillPage({
                     </div>
                                   ))
               ) : (
-                <div className="border-t border-gray-200 px-5 py-5 text-sm text-gray-500">
-                  No purchased items recorded.
-                </div>
-              )}
+  <div className="border-t border-gray-200 px-5 py-5">
+    <p className="font-bold text-[#20252b]">
+      Quick Approval
+    </p>
+
+    <p className="mt-1 text-sm text-gray-500">
+      Item-level purchase details were not recorded for this approval.
+    </p>
+  </div>
+)}
 
             </div>
 

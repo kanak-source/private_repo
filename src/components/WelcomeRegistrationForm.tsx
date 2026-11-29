@@ -162,21 +162,20 @@ export default function WelcomeRegistrationForm() {
           <span className="text-orange-500 text-sm font-bold" aria-hidden="true">₹</span>
           Purchase Amount <span className="text-red-500">*</span>
         </label>
-        <div className="relative">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 font-semibold text-gray-500" aria-hidden="true">₹</span>
-          <input
-            id="purchase-amount"
-            className="field text-base py-3 pl-8"
-            name="purchase_amount"
-            type="number"
-            inputMode="decimal"
-            min="0.01"
-            step="0.01"
-            required
-            placeholder="Purchase amount enter karein"
-            aria-describedby="purchase-amount-help"
-          />
-        </div>
+        <div>
+  <input
+    id="purchase-amount"
+    className="field py-3 px-4 text-base"
+    name="purchase_amount"
+    type="number"
+    inputMode="decimal"
+    min="0.01"
+    step="0.01"
+    required
+    placeholder="Purchase amount enter karein"
+    aria-describedby="purchase-amount-help"
+  />
+</div>
         <p id="purchase-amount-help" className="text-xs text-gray-500">Rupees mein, zero se zyada.</p>
       </div>
 
