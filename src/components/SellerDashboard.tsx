@@ -266,37 +266,27 @@ export default function SellerDashboard({
 ) {
   if (quickApprovingId) return;
 
-  /*
-   * Open a blank tab immediately from the user's click.
-   * This prevents Chrome/Safari from blocking WhatsApp
-   * after the async approval request finishes.
-   */
-  const whatsappWindow =
-    window.open(
-      "about:blank",
-      "_blank",
-    );
-
-  setQuickApprovingId(
-    registrationId,
+  // Open immediately so browser does not block WhatsApp popup.
+  const whatsappWindow = window.open(
+    "about:blank",
+    "_blank",
   );
 
+  setQuickApprovingId(registrationId);
   setQuickApproveMessage("");
   setError("");
 
   try {
+    // STEP 1: APPROVE CUSTOMER
     const response = await fetch(
       `/api/seller/customers/${encodeURIComponent(
         registrationId,
       )}`,
       {
         method: "POST",
-
         headers: {
-          "Content-Type":
-            "application/json",
+          "Content-Type": "application/json",
         },
-
         body: JSON.stringify({
           action: "quick_verify",
         }),
@@ -313,8 +303,7 @@ export default function SellerDashboard({
       return;
     }
 
-    const result =
-      await response.json();
+    const result = await response.json();
 
     if (!response.ok) {
       whatsappWindow?.close();
@@ -328,36 +317,69 @@ export default function SellerDashboard({
     const updatedRegistration =
       result.registration as SellerRegistration;
 
+    // STEP 2: GENERATE BILL AUTOMATICALLY
+    const billResponse = await fetch(
+      `/api/seller/customers/${encodeURIComponent(
+        registrationId,
+      )}/bill`,
+      {
+        method: "POST",
+      },
+    );
+
+    const billResult =
+      await billResponse.json();
+
+    if (!billResponse.ok) {
+      whatsappWindow?.close();
+
+      throw new Error(
+        billResult.error ||
+          "Customer approved, but bill could not be generated.",
+      );
+    }
+
+    // Use bill-updated registration if available.
+    const finalRegistration =
+      (billResult.registration ||
+        updatedRegistration) as SellerRegistration;
+
     setRegistrations((current) =>
       current.map((registration) =>
-        registration.id ===
-        registrationId
-          ? updatedRegistration
+        registration.id === registrationId
+          ? finalRegistration
           : registration,
       ),
     );
 
     const reward =
-      updatedRegistration
+      finalRegistration
         .confirmed_coupon_value ?? 0;
 
     const customerPhone =
-      updatedRegistration.phone
-        ?.replace(/\D/g, "");
+      finalRegistration.phone?.replace(
+        /\D/g,
+        "",
+      );
 
+    // STEP 3: CREATE PUBLIC BILL LINK
+    const publicBillUrl =
+      billResult.publicBillUrl
+        ? `${window.location.origin}${billResult.publicBillUrl}`
+        : "";
+
+    // STEP 4: OPEN WHATSAPP
     if (customerPhone) {
       const verifiedAmount =
-        updatedRegistration
+        finalRegistration
           .verified_purchase_amount ??
-        updatedRegistration
-          .purchase_amount ??
+        finalRegistration.purchase_amount ??
         0;
 
       const verifiedDate =
-        updatedRegistration.verified_at
+        finalRegistration.verified_at
           ? formatDate(
-              updatedRegistration
-                .verified_at,
+              finalRegistration.verified_at,
             )
           : formatDate(
               new Date().toISOString(),
@@ -365,7 +387,7 @@ export default function SellerDashboard({
 
       const whatsappMessage = [
         `Hello ${
-          updatedRegistration.name ||
+          finalRegistration.name ||
           "Customer"
         },`,
         "",
@@ -380,6 +402,9 @@ export default function SellerDashboard({
         "Status: Verified",
         `Verified On: ${verifiedDate}`,
         "",
+        "View your KBM Bill:",
+        publicBillUrl,
+        "",
         "Thank you for shopping with Krishna Building Material.",
       ].join("\n");
 
@@ -388,25 +413,14 @@ export default function SellerDashboard({
           whatsappMessage,
         )}`;
 
-      /*
-       * Send the already-opened tab to WhatsApp.
-       */
       if (whatsappWindow) {
         whatsappWindow.location.href =
           whatsappUrl;
       } else {
-        /*
-         * Fallback in case the browser blocked
-         * even the immediate blank tab.
-         */
         window.location.href =
           whatsappUrl;
       }
     } else {
-      /*
-       * Approval still succeeds when no phone
-       * number exists.
-       */
       whatsappWindow?.close();
     }
 
@@ -414,8 +428,8 @@ export default function SellerDashboard({
       reward > 0
         ? `Purchase approved. ${inr.format(
             reward,
-          )} reward confirmed. WhatsApp message is ready to send.`
-        : "Purchase approved. No reward applies to this purchase. WhatsApp message is ready to send.",
+          )} reward confirmed. Bill generated and WhatsApp message is ready.`
+        : "Purchase approved. Bill generated and WhatsApp message is ready.",
     );
   } catch (approveError) {
     whatsappWindow?.close();
